@@ -1,8 +1,8 @@
 # WT Quest Shop 0.1.0-alpha
-Minecraft 1.21.1 / Java 21 / Fabric and NeoForge. Shared Mojang-mapped sources. Source only; Minecraft compilation and runtime testing are pending.
+Minecraft 1.21.1 / Java 21 / Fabric and NeoForge. Shared Mojang-mapped Java sources with two loader-specific Gradle builds. This is source, not an installable mod jar. No Minecraft runtime or dependency compilation has been performed.
 
 ## Build
-Install JDK 21 and Gradle 8.13. Run `gradle :fabric:build :neoforge:build`. Jars appear in each loader's build/libs if successful. Fabric requires Fabric API.
+Install JDK 21 and Gradle 8.13 (not bundled). In this directory run `gradle :fabric:build :neoforge:build`. Jars should appear in each loader's build/libs folder if compilation succeeds. Fabric requires Fabric API. Use only the jar matching the loader. Test in a disposable world first.
 
 ## Commands
 - `/wtshop` clickable chat shop
@@ -11,10 +11,10 @@ Install JDK 21 and Gradle 8.13. Run `gradle :fabric:build :neoforge:build`. Jars
 - `/wtshop grant @s coins 100` (permission level 2)
 
 ## FTB Quests
-Use a Command Reward with permission level 2 and `wtshop grant @s coins 100`. Verify claiming-player targeting and non-OP behavior.
+Add a Command Reward, set permission level 2, and configure `wtshop grant @s coins 100`. Confirm that the reward executes as the claiming player in your FTB Quests version; if not, use its documented player targeting option. Test as a non-OP and with two players. Do not give players access to grant. Native reward types and quest-book sidebar are not implemented yet.
 
 ## Configuration
-Run `/wtshop` to generate `<world>/wtquestshop/shop.json`. Offers contain id, item, count (1–64), currency, buy, sell, category. Zero disables that direction. Balances are per player UUID in balances.json. Back up world and ledger; crashes can cause inventory/ledger mismatch. Test before public deployment.
+Run `/wtshop` to generate `<world>/wtquestshop/shop.json`. Edit this JSON to add offers; each has id, item, count (1–64), currency, buy, sell, category. Zero disables that trade direction. IDs and currencies use lowercase letters, digits, underscores. Balances are per player UUID and currency in balances.json. Configuration is read each time. Back up both world and ledger; atomic replacement of the ledger is not an atomic commit with Minecraft player saves, so a hard crash can cause inventory/ledger mismatch. Do not deploy publicly before crash recovery and multiplayer tests. Selling currently accepts only default item components to avoid accidental sale of customized items.
 
-## Pending
-Native FTB reward/task types, sidebar, GUI/editor, quest locks, purchase limits, physical currency, transaction journal and integration tests.
+## Not yet implemented
+Native FTB reward/task registrations, sidebar button, graphical shop/editor, quest locks, purchase limits, physical currencies, transaction journal, and automated Minecraft integration tests. This initial build uses existing FTB command rewards and chat UI to avoid unverified FTB API hooks. No Architectury runtime is needed; shared sources are compiled independently by both loaders.

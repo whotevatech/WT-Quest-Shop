@@ -1,0 +1,2 @@
+import com.whotevatech.questshop.Ledger;
+public class LedgerTest { public static void main(String[] args){ Ledger l=new Ledger(); assert l.balance("a")==0; assert !l.change("a",-1); assert l.change("a",100); assert l.change("a",-50); assert l.balance("a")==50; assert l.balance("b")==0; assert !l.change("a",Long.MAX_VALUE); assert !l.change("a",Long.MIN_VALUE); assert l.change("b",Ledger.MAX); assert !l.change("b",1); Ledger restored=new Ledger(); l.snapshot().forEach(restored::restore); assert restored.balance("a")==50; System.out.println("Ledger tests passed"); } }

@@ -1,0 +1,15 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All Rights Reserved"
+[[mods]]
+modId="wtquestshop"
+version="0.1.0-alpha"
+displayName="WT Quest Shop"
+authors="Whotevatech"
+description="Configurable quest economy and shop."
+[[dependencies.wtquestshop]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1,1.21.2)"
+ordering="NONE"
+side="BOTH"
