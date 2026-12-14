@@ -13,7 +13,7 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
   bus.addListener(this::registerPayload);
   ShopNetwork.available=p->true;
   ShopNetwork.send=PacketDistributor::sendToPlayer;
-  NeoForge.EVENT.addListener(this::commands);
+  NeoForge.EVENT_BUS.addListener(this::commands);
  }
  private void registerPayload(RegisterPayloadHandlersEvent event){
   event.registrar("2").playToClient(ShopPayload.TYPE,ShopPayload.CODEC,(payload,ctx)->{ctx.enqueueWork(()->ShopNetwork.receive.accept(payload));});
