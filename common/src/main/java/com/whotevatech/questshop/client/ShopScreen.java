@@ -20,7 +20,7 @@ public final class ShopScreen extends Screen {
  private ShopView view;
  private final Screen previous;
  private String category="",query="";
- private boolean buying=true;
+ private boolean buying=true,editing=false;
  private int page=0,categoryPage=0,left,top,w,h,sidebar,columns,rows,perPage,tileW,tileH=64,gridX,gridY;
  private EditBox search;
  private List<ShopCommands.Offer> visible=List.of();
@@ -34,12 +34,14 @@ public final class ShopScreen extends Screen {
   if(mc.screen instanceof ShopScreen shop){shop.view=data;shop.pending="";shop.rebuild();}
   else if(data.open() && mc.player!=null)mc.setScreen(new ShopScreen(data,mc.screen));
  }
+ private String currencyName(String id){return view.currencies()==null?id:view.currencies().stream().filter(c->c.id().equals(id)).map(EconomyConfig.Currency::name).findFirst().orElse(id);}
  private Component text(String s){return Component.literal(s);}
+ void submit(String cmd){action(cmd);}
  private void action(String cmd){if(minecraft!=null&&minecraft.getConnection()!=null){pending="Waiting for server...";minecraft.getConnection().sendCommand(cmd);}}
  private void rebuild(){clearWidgets();init();}
  private List<ShopCommands.Offer> filter(){
   String q=query.toLowerCase(Locale.ROOT);
-  return view.offers().stream().filter(o->(category.isEmpty()||category.equals(o.category())) && (buying?o.buy()>0:o.sell()>0) && (q.isEmpty()||o.item().toLowerCase(Locale.ROOT).contains(q)||stack(o).getHoverName().getString().toLowerCase(Locale.ROOT).contains(q))).toList();
+  return view.offers().stream().filter(o->(category.isEmpty()||category.equals(o.category())) && (editing||(buying?o.buy()>0:o.sell()>0)) && (q.isEmpty()||o.item().toLowerCase(Locale.ROOT).contains(q)||stack(o).getHoverName().getString().toLowerCase(Locale.ROOT).contains(q))).toList();
  }
  private ItemStack stack(ShopCommands.Offer o){ResourceLocation id=ResourceLocation.tryParse(o.item());return id!=null&&BuiltInRegistries.ITEM.containsKey(id)?new ItemStack(BuiltInRegistries.ITEM.get(id),o.count()):ItemStack.EMPTY;}
  private Button button(int x,int y,int bw,int bh,String label,Runnable action){return addRenderableWidget(Button.builder(text(label),b->action.run()).bounds(x,y,bw,bh).build());}
@@ -57,10 +59,11 @@ public final class ShopScreen extends Screen {
   }
   button(left+7,top+h-25,(sidebar-12)/2,18,"<",()->{categoryPage--;rebuild();}).active=categoryPage>0;
   button(left+9+(sidebar-12)/2,top+h-25,(sidebar-12)/2,18,">",()->{categoryPage++;rebuild();}).active=categoryPage<maxCatPage;
-  button(gridX,top+25,45,20,"Buy",()->{buying=true;page=0;rebuild();}).active=!buying;
-  button(gridX+47,top+25,45,20,"Sell",()->{buying=false;page=0;rebuild();}).active=buying;
+  button(gridX,top+25,45,20,"Buy",()->{editing=false;buying=true;page=0;rebuild();}).active=editing||!buying;
+  button(gridX+47,top+25,45,20,"Sell",()->{editing=false;buying=false;page=0;rebuild();}).active=editing||buying;
   button(left+w-27,top+5,20,18,"X",this::onClose);
-  button(left+w-78,top+25,71,20,"Refresh",()->action("wtshop refresh"));
+  button(left+w-78,top+25,71,20,editing?"Currencies":"Refresh",()->{if(editing)minecraft.setScreen(new CurrencyListScreen(this,view.currencies()));else action("wtshop refresh");});
+  if(view.admin()){button(left+7,top+25,sidebar-10,19,editing?"Done":"Edit mode",()->{editing=!editing;page=0;rebuild();});if(editing){button(gridX+94,top+25,45,20,"New",()->minecraft.setScreen(new EditorScreen(this,(ShopCommands.Offer)null)));}}
   search=new EditBox(font,gridX,top+48,Math.max(30,available-2),18,text("Search items"));search.setMaxLength(80);search.setValue(query);search.setHint(text("Search items..."));addRenderableWidget(search);
   search.setResponder(s->{query=s;page=0;refreshOffers();});
   refreshOffers();
@@ -73,8 +76,8 @@ public final class ShopScreen extends Screen {
   visible=all.subList(Math.min(all.size(),page*perPage),Math.min(all.size(),(page+1)*perPage));
   for(int i=0;i<visible.size();i++){
    ShopCommands.Offer o=visible.get(i);int x=gridX+i%columns*tileW,y=gridY+i/columns*tileH;
-   Button b=button(x+3,y+41,tileW-8,19,buying?"Buy":"Sell",()->action("wtshop "+(buying?"buy ":"sell ")+o.id()));
-   b.active=!buying||view.balances().getOrDefault(o.currency(),0L)>=o.buy();tradeButtons.add(b);
+   Button b=button(x+3,y+41,tileW-8,19,editing?"Edit":buying?"Buy":"Sell",()->{if(editing)minecraft.setScreen(new EditorScreen(this,o));else action("wtshop "+(buying?"buy ":"sell ")+o.id());});
+   b.active=editing||!buying||view.balances().getOrDefault(o.currency(),0L)>=o.buy();tradeButtons.add(b);
   }
   Button prev=button(gridX,top+h-25,24,18,"<",()->{page--;refreshOffers();});prev.active=page>0;tradeButtons.add(prev);
   Button next=button(left+w-31,top+h-25,24,18,">",()->{page++;refreshOffers();});next.active=page+1<pages;tradeButtons.add(next);
@@ -85,9 +88,9 @@ public final class ShopScreen extends Screen {
   g.fill(left+1,top+1,left+w-1,top+23,0xFF30353D);
   g.fill(left+sidebar+2,top+24,left+sidebar+3,top+h-2,EDGE);
   g.drawString(font,"WT QUEST SHOP",left+8,top+8,LIGHT,false);
-  String balance=view.balances().entrySet().stream().sorted(Map.Entry.comparingByKey()).map(e->e.getValue()+" "+e.getKey()).collect(Collectors.joining("  |  "));
+  String balance=view.balances().entrySet().stream().sorted(Map.Entry.comparingByKey()).map(e->e.getValue()+" "+currencyName(e.getKey())).collect(Collectors.joining("  |  "));
   g.drawString(font,font.plainSubstrByWidth(balance,Math.max(0,w-145)),left+122,top+8,GOLD,false);
-  g.drawString(font,"Categories",left+8,top+32,MUTED,false);
+  if(!view.admin())g.drawString(font,"Categories",left+8,top+32,MUTED,false);
   ItemStack hovered=ItemStack.EMPTY;
   for(int i=0;i<visible.size();i++){
    ShopCommands.Offer o=visible.get(i);int x=gridX+i%columns*tileW,y=gridY+i/columns*tileH;ItemStack item=stack(o);
