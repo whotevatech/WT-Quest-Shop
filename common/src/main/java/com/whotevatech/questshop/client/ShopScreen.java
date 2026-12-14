@@ -1,0 +1,109 @@
+package com.whotevatech.questshop.client;
+import com.google.gson.Gson;
+import com.whotevatech.questshop.*;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.*;
+import java.util.*;
+import java.util.stream.Collectors;
+
+/** FTB-inspired layout, independent of FTB Library internals. */
+public final class ShopScreen extends Screen {
+ private static final int PANEL=0xF024272D, EDGE=0xFF50565F, TILE=0xFF343940, GOLD=0xFFFFD27A, LIGHT=0xFFECEFF1, MUTED=0xFFA9B0B9;
+ private static final Gson GSON=new Gson();
+ private ShopView view;
+ private final Screen previous;
+ private String category="",query="";
+ private boolean buying=true;
+ private int page=0,categoryPage=0,left,top,w,h,sidebar,columns,rows,perPage,tileW,tileH=64,gridX,gridY;
+ private EditBox search;
+ private List<ShopCommands.Offer> visible=List.of();
+ private List<String> categories=List.of();
+ private String pending="";
+ private ShopScreen(ShopView view,Screen previous){super(Component.literal("WT Quest Shop"));this.view=view;this.previous=previous;}
+ public static void receive(ShopPayload packet){
+  Minecraft mc=Minecraft.getInstance();
+  ShopView data;
+  try{data=GSON.fromJson(packet.json(),ShopView.class);if(data==null||data.offers()==null||data.balances()==null)return;}catch(RuntimeException e){return;}
+  if(mc.screen instanceof ShopScreen shop){shop.view=data;shop.pending="";shop.rebuild();}
+  else if(data.open() && mc.player!=null)mc.setScreen(new ShopScreen(data,mc.screen));
+ }
+ private Component text(String s){return Component.literal(s);}
+ private void action(String cmd){if(minecraft!=null&&minecraft.getConnection()!=null){pending="Waiting for server...";minecraft.getConnection().sendCommand(cmd);}}
+ private void rebuild(){clearWidgets();init();}
+ private List<ShopCommands.Offer> filter(){
+  String q=query.toLowerCase(Locale.ROOT);
+  return view.offers().stream().filter(o->(category.isEmpty()||category.equals(o.category())) && (buying?o.buy()>0:o.sell()>0) && (q.isEmpty()||o.item().toLowerCase(Locale.ROOT).contains(q)||stack(o).getHoverName().getString().toLowerCase(Locale.ROOT).contains(q))).toList();
+ }
+ private ItemStack stack(ShopCommands.Offer o){ResourceLocation id=ResourceLocation.tryParse(o.item());return id!=null&&BuiltInRegistries.ITEM.containsKey(id)?new ItemStack(BuiltInRegistries.ITEM.get(id),o.count()):ItemStack.EMPTY;}
+ private Button button(int x,int y,int bw,int bh,String label,Runnable action){return addRenderableWidget(Button.builder(text(label),b->action.run()).bounds(x,y,bw,bh).build());}
+ @Override protected void init(){
+  w=Math.min(width-12,620);h=Math.min(height-12,360);left=(width-w)/2;top=(height-h)/2;
+  sidebar=Math.min(116,Math.max(72,w/4));gridX=left+sidebar+10;gridY=top+70;
+  int available=Math.max(1,w-sidebar-20);columns=Math.max(1,Math.min(4,available/96));tileW=available/columns;
+  rows=Math.max(1,(h-101)/tileH);perPage=columns*rows;
+  categories=view.offers().stream().map(ShopCommands.Offer::category).distinct().sorted().toList();
+  int catRows=Math.max(1,(h-85)/22);int maxCatPage=Math.max(0,(categories.size()-1)/catRows);categoryPage=Math.min(categoryPage,maxCatPage);
+  button(left+7,top+48,sidebar-10,20,"All items",()->{category="";page=0;rebuild();}).active=!category.isEmpty();
+  for(int i=0;i<catRows&&categoryPage*catRows+i<categories.size();i++){
+   String cat=categories.get(categoryPage*catRows+i);
+   button(left+7,top+70+i*22,sidebar-10,20,font.plainSubstrByWidth(cat,sidebar-18),()->{category=cat;page=0;rebuild();}).active=!category.equals(cat);
+  }
+  button(left+7,top+h-25,(sidebar-12)/2,18,"<",()->{categoryPage--;rebuild();}).active=categoryPage>0;
+  button(left+9+(sidebar-12)/2,top+h-25,(sidebar-12)/2,18,">",()->{categoryPage++;rebuild();}).active=categoryPage<maxCatPage;
+  button(gridX,top+25,45,20,"Buy",()->{buying=true;page=0;rebuild();}).active=!buying;
+  button(gridX+47,top+25,45,20,"Sell",()->{buying=false;page=0;rebuild();}).active=buying;
+  button(left+w-27,top+5,20,18,"X",this::onClose);
+  button(left+w-78,top+25,71,20,"Refresh",()->action("wtshop refresh"));
+  search=new EditBox(font,gridX,top+48,Math.max(30,available-2),18,text("Search items"));search.setMaxLength(80);search.setValue(query);search.setHint(text("Search items..."));addRenderableWidget(search);
+  search.setResponder(s->{query=s;page=0;refreshOffers();});
+  refreshOffers();
+ }
+ private final List<Button> tradeButtons=new ArrayList<>();
+ private void refreshOffers(){
+  for(Button b:tradeButtons)removeWidget(b);tradeButtons.clear();
+  List<ShopCommands.Offer> all=filter();
+  int pages=Math.max(1,(all.size()+perPage-1)/perPage);page=Math.max(0,Math.min(page,pages-1));
+  visible=all.subList(Math.min(all.size(),page*perPage),Math.min(all.size(),(page+1)*perPage));
+  for(int i=0;i<visible.size();i++){
+   ShopCommands.Offer o=visible.get(i);int x=gridX+i%columns*tileW,y=gridY+i/columns*tileH;
+   Button b=button(x+3,y+41,tileW-8,19,buying?"Buy":"Sell",()->action("wtshop "+(buying?"buy ":"sell ")+o.id()));
+   b.active=!buying||view.balances().getOrDefault(o.currency(),0L)>=o.buy();tradeButtons.add(b);
+  }
+  Button prev=button(gridX,top+h-25,24,18,"<",()->{page--;refreshOffers();});prev.active=page>0;tradeButtons.add(prev);
+  Button next=button(left+w-31,top+h-25,24,18,">",()->{page++;refreshOffers();});next.active=page+1<pages;tradeButtons.add(next);
+ }
+ @Override public void render(GuiGraphics g,int mouseX,int mouseY,float delta){
+  g.fill(0,0,width,height,0xA0101114);
+  g.fill(left,top,left+w,top+h,PANEL);g.renderOutline(left,top,w,h,EDGE);
+  g.fill(left+1,top+1,left+w-1,top+23,0xFF30353D);
+  g.fill(left+sidebar+2,top+24,left+sidebar+3,top+h-2,EDGE);
+  g.drawString(font,"WT QUEST SHOP",left+8,top+8,LIGHT,false);
+  String balance=view.balances().entrySet().stream().sorted(Map.Entry.comparingByKey()).map(e->e.getValue()+" "+e.getKey()).collect(Collectors.joining("  |  "));
+  g.drawString(font,font.plainSubstrByWidth(balance,Math.max(0,w-145)),left+122,top+8,GOLD,false);
+  g.drawString(font,"Categories",left+8,top+32,MUTED,false);
+  ItemStack hovered=ItemStack.EMPTY;
+  for(int i=0;i<visible.size();i++){
+   ShopCommands.Offer o=visible.get(i);int x=gridX+i%columns*tileW,y=gridY+i/columns*tileH;ItemStack item=stack(o);
+   g.fill(x,y,x+tileW-2,y+tileH-2,TILE);g.renderOutline(x,y,tileW-2,tileH-2,EDGE);
+   g.renderItem(item,x+4,y+4);g.renderItemDecorations(font,item,x+4,y+4);
+   g.drawString(font,font.plainSubstrByWidth(item.isEmpty()?o.item():item.getHoverName().getString(),tileW-27),x+24,y+7,LIGHT,false);
+   g.drawString(font,font.plainSubstrByWidth((buying?o.buy():o.sell())+" "+o.currency(),tileW-10),x+5,y+26,GOLD,false);
+   if(mouseX>=x+4&&mouseX<x+20&&mouseY>=y+4&&mouseY<y+20)hovered=item;
+  }
+  if(visible.isEmpty())g.drawString(font,"No matching offers",gridX+5,gridY+10,MUTED,false);
+  String status=pending.isEmpty()?view.status():pending;
+  int pages=Math.max(1,(filter().size()+perPage-1)/perPage);
+  g.drawCenteredString(font,(page+1)+"/"+pages+"  "+font.plainSubstrByWidth(status==null?"":status,Math.max(20,w-sidebar-100)),gridX+(w-sidebar-20)/2,top+h-20,MUTED);
+  super.render(g,mouseX,mouseY,delta);
+  if(!hovered.isEmpty())g.renderTooltip(font,hovered,mouseX,mouseY);
+ }
+ @Override public boolean isPauseScreen(){return false;}
+ @Override public void onClose(){if(minecraft!=null)minecraft.setScreen(previous);}
+}

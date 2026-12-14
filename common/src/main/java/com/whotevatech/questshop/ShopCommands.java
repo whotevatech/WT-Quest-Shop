@@ -20,7 +20,7 @@ public final class ShopCommands {
  private static Path folder(CommandSourceStack s) throws Exception { Path p=s.getServer().getWorldPath(LevelResource.ROOT).resolve("wtquestshop"); Files.createDirectories(p); return p; }
  private static Ledger load(Path p) throws Exception { Ledger l=new Ledger(); if(Files.exists(p)){ JsonObject o=JsonParser.parseString(Files.readString(p)).getAsJsonObject(); for(var e:o.entrySet()) l.restore(e.getKey(),e.getValue().getAsLong()); } return l; }
  private static void save(Path p,Ledger l) throws Exception { Path tmp=Files.createTempFile(p.getParent(),"ledger",".tmp"); try { Files.writeString(tmp,GSON.toJson(l.snapshot())); Files.move(tmp,p,StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE); } finally { Files.deleteIfExists(tmp); } }
- private static Offer[] offers(Path dir) throws Exception { Path p=dir.resolve("shop.json"); if(!Files.exists(p)) Files.writeString(p,GSON.toJson(DEFAULT)); Offer[] a=GSON.fromJson(Files.readString(p),Offer[].class); Set<String> ids=new HashSet<>(); for(Offer o:a) { if(o==null || !valid(o.id)||!valid(o.currency)||!ids.add(o.id)||o.count<1||o.count>64||o.buy<0||o.sell<0||o.buy>Ledger.MAX||o.sell>Ledger.MAX) throw new IllegalArgumentException("Invalid offer configuration"); } return a; }
+ private static Offer[] offers(Path dir) throws Exception { Path p=dir.resolve("shop.json"); if(!Files.exists(p)) Files.writeString(p,GSON.toJson(DEFAULT)); Offer[] a=GSON.fromJson(Files.readString(p),Offer[].class); if(a==null || a.length>256) throw new IllegalArgumentException("Shop must contain at most 256 offers"); Set<String> ids=new HashSet<>(); for(Offer o:a) { if(o==null || o.item==null || o.item.length()>256 || o.category==null || o.category.length()>64 || !valid(o.id)||!valid(o.currency)||!ids.add(o.id)||o.count<1||o.count>64||o.buy<0||o.sell<0||o.buy>Ledger.MAX||o.sell>Ledger.MAX) throw new IllegalArgumentException("Invalid offer configuration"); } return a; }
  private static boolean valid(String s){return s!=null && s.matches("[a-z0-9_]{1,48}");}
  private static String key(ServerPlayer p,String c){if(!valid(c)) throw new IllegalArgumentException("Invalid currency"); return p.getUUID()+":"+c;}
  @FunctionalInterface private interface Work { int run() throws Exception; }
@@ -28,11 +28,40 @@ public final class ShopCommands {
  private static int fail(CommandSourceStack s,String msg){s.sendFailure(Component.literal(msg));return 0;}
  private static void say(CommandSourceStack s,String msg){s.sendSuccess(()->Component.literal(msg),false);}
  public static void register(CommandDispatcher<CommandSourceStack> d){
-  d.register(literal("wtshop").executes(c->run(c.getSource(),()->list(c.getSource())))
-   .then(literal("balance").then(argument("currency",StringArgumentType.word()).executes(c->run(c.getSource(),()->{var s=c.getSource();var p=s.getPlayerOrException();String cur=StringArgumentType.getString(c,"currency");say(s,cur+": "+load(folder(s).resolve("balances.json")).balance(key(p,cur)));return 1;}))))
-   .then(literal("buy").then(argument("offer",StringArgumentType.word()).executes(c->run(c.getSource(),()->trade(c.getSource(),StringArgumentType.getString(c,"offer"),true)))))
-   .then(literal("sell").then(argument("offer",StringArgumentType.word()).executes(c->run(c.getSource(),()->trade(c.getSource(),StringArgumentType.getString(c,"offer"),false)))))
-   .then(literal("grant").requires(s->s.hasPermission(2)).then(argument("player",EntityArgument.player()).then(argument("currency",StringArgumentType.word()).then(argument("amount",LongArgumentType.longArg(1,Ledger.MAX)).executes(c->run(c.getSource(),()->{var s=c.getSource();Path path=folder(s).resolve("balances.json");Ledger l=load(path);if(!l.change(key(EntityArgument.getPlayer(c,"player"),StringArgumentType.getString(c,"currency")),LongArgumentType.getLong(c,"amount")))return fail(s,"Balance limit exceeded");save(path,l);say(s,"Currency granted");return 1;}))))));
+  var root=literal("wtshop").executes(c->run(c.getSource(),()->open(c.getSource(),true)));
+  root.then(literal("chat").executes(c->run(c.getSource(),()->list(c.getSource()))));
+  root.then(literal("refresh").executes(c->run(c.getSource(),()->open(c.getSource(),false))));
+  root.then(literal("balance").then(argument("currency",StringArgumentType.word()).executes(c->run(c.getSource(),()->{
+   var s=c.getSource(); var p=s.getPlayerOrException(); String cur=StringArgumentType.getString(c,"currency");
+   say(s,cur+": "+load(folder(s).resolve("balances.json")).balance(key(p,cur))); return 1;
+  }))));
+  root.then(literal("buy").then(argument("offer",StringArgumentType.word()).executes(c->transact(c.getSource(),StringArgumentType.getString(c,"offer"),true))));
+  root.then(literal("sell").then(argument("offer",StringArgumentType.word()).executes(c->transact(c.getSource(),StringArgumentType.getString(c,"offer"),false))));
+  root.then(literal("grant").requires(s->s.hasPermission(2)).then(argument("player",EntityArgument.player()).then(argument("currency",StringArgumentType.word()).then(argument("amount",LongArgumentType.longArg(1,Ledger.MAX)).executes(c->run(c.getSource(),()->{
+   var s=c.getSource(); Path path=folder(s).resolve("balances.json"); Ledger l=load(path);
+   if(!l.change(key(EntityArgument.getPlayer(c,"player"),StringArgumentType.getString(c,"currency")),LongArgumentType.getLong(c,"amount")))return fail(s,"Balance limit exceeded");
+   save(path,l);say(s,"Currency granted");return 1;
+  }))))));
+  d.register(root);
+ }
+ private static int transact(CommandSourceStack s,String id,boolean buy){
+  int result=run(s,()->trade(s,id,buy));
+  run(s,()->snapshot(s,false,result==1?(buy?"Purchase complete":"Sale complete"):"Trade failed - see chat"));
+  return result;
+ }
+ private static int open(CommandSourceStack s,boolean open) throws Exception {
+  if(!snapshot(s,open,"")) return open?list(s):0;
+  return 1;
+ }
+ private static boolean snapshot(CommandSourceStack s,boolean open,String status) throws Exception {
+  ServerPlayer player=s.getPlayerOrException();
+  if(!ShopNetwork.available.test(player))return false;
+  Path dir=folder(s); Ledger l=load(dir.resolve("balances.json")); Offer[] offers=offers(dir);
+  Map<String,Long> balances=new TreeMap<>();
+  for(Offer o:offers)balances.put(o.currency,l.balance(key(player,o.currency)));
+  String json=GSON.toJson(new ShopView(List.of(offers),balances,status,open));
+  if(json.length()>ShopPayload.MAX_JSON)throw new IllegalArgumentException("Shop configuration exceeds screen data limit");
+  ShopNetwork.send.accept(player,new ShopPayload(json));return true;
  }
  private static int list(CommandSourceStack s) throws Exception {
   s.getPlayerOrException(); say(s,"=== WT Quest Shop ===");
@@ -45,7 +74,7 @@ public final class ShopCommands {
   List<ItemStack> before=new ArrayList<>();for(int i=0;i<36;i++)before.add(inv.getItem(i).copy());
   int remaining=o.count;ItemStack sample=new ItemStack(item);
   try {
-   if(buy){for(int i=0;i<36&&remaining>0;i++){ItemStack stack=inv.getItem(i);if(!stack.isEmpty()&&ItemStack.isSameItemSameComponents(stack,sample)){int n=Math.min(remaining,stack.getMaxStackSize()-stack.getCount());stack.grow(n);remaining-=n;}}for(int i=0;i<36&&remaining>0;i++)if(inv.getItem(i).isEmpty()){int n=Math.min(remaining,sample.getMaxStackSize());inv.setItem(i,new ItemStack(item,n));remaining-=n;}}
+   if(buy){for(int i=0;i<36&&remaining>0;i++){ItemStack stack=inv.getItem(i);if(!stack.isEmpty()&&ItemStack.isSameItemSameComponents(stack,sample)){int n=Math.min(remaining,Math.max(0,stack.getMaxStackSize()-stack.getCount()));stack.grow(n);remaining-=n;}}for(int i=0;i<36&&remaining>0;i++)if(inv.getItem(i).isEmpty()){int n=Math.min(remaining,sample.getMaxStackSize());inv.setItem(i,new ItemStack(item,n));remaining-=n;}}
    else {for(int i=0;i<36&&remaining>0;i++){ItemStack stack=inv.getItem(i);if(ItemStack.isSameItemSameComponents(stack,sample)){int n=Math.min(remaining,stack.getCount());stack.shrink(n);remaining-=n;}}}
    if(remaining!=0){restore(p,before);return fail(s,buy?"Not enough inventory space":"Not enough matching items");}save(path,l);
   }catch(Exception e){restore(p,before);throw e;}

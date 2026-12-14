@@ -1,1 +1,24 @@
-{"schemaVersion":1,"id":"wtquestshop","version":"0.1.0-alpha","name":"WT Quest Shop","authors":["Whotevatech"],"environment":"*","entrypoints":{"main":["com.whotevatech.questshop.FabricEntry"]},"depends":{"fabricloader":">=0.16.0","minecraft":"1.21.1","java":">=21","fabric-api":"*"}}
+{
+  "schemaVersion": 1,
+  "id": "wtquestshop",
+  "version": "0.2.0-alpha",
+  "name": "WT Quest Shop",
+  "authors": [
+    "Whotevatech"
+  ],
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "com.whotevatech.questshop.FabricEntry"
+    ],
+    "client": [
+      "com.whotevatech.questshop.FabricClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "1.21.1",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
