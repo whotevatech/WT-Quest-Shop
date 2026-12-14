@@ -34,6 +34,9 @@ public final class ShopScreen extends Screen {
   if(mc.screen instanceof ShopScreen shop){shop.view=data;shop.pending="";shop.rebuild();}
   else if(data.open() && mc.player!=null)mc.setScreen(new ShopScreen(data,mc.screen));
  }
+ private String restriction(ShopCommands.Offer o){return view.restrictions()==null?"":view.restrictions().getOrDefault(o.id(),"");}
+ private boolean blocked(ShopCommands.Offer o){return !restriction(o).isEmpty()&&(buying||restriction(o).startsWith("Locked:"));}
+ private int currencyColor(String id){try{return 0xFF000000|Integer.parseInt(view.currencies().stream().filter(c->c.id().equals(id)).findFirst().orElseThrow().color().substring(1),16);}catch(Exception e){return GOLD;}}
  private String currencyName(String id){return view.currencies()==null?id:view.currencies().stream().filter(c->c.id().equals(id)).map(EconomyConfig.Currency::name).findFirst().orElse(id);}
  private Component text(String s){return Component.literal(s);}
  void submit(String cmd){action(cmd);}
@@ -76,8 +79,8 @@ public final class ShopScreen extends Screen {
   visible=all.subList(Math.min(all.size(),page*perPage),Math.min(all.size(),(page+1)*perPage));
   for(int i=0;i<visible.size();i++){
    ShopCommands.Offer o=visible.get(i);int x=gridX+i%columns*tileW,y=gridY+i/columns*tileH;
-   Button b=button(x+3,y+41,tileW-8,19,editing?"Edit":buying?"Buy":"Sell",()->{if(editing)minecraft.setScreen(new EditorScreen(this,o));else action("wtshop "+(buying?"buy ":"sell ")+o.id());});
-   b.active=editing||!buying||view.balances().getOrDefault(o.currency(),0L)>=o.buy();tradeButtons.add(b);
+   Button b=button(x+3,y+41,tileW-8,19,editing?"Edit":blocked(o)?"Locked":buying?"Buy":"Sell",()->{if(editing)minecraft.setScreen(new EditorScreen(this,o));else action("wtshop "+(buying?"buy ":"sell ")+o.id());});
+   b.active=editing||(!blocked(o)&&(!buying||view.balances().getOrDefault(o.currency(),0L)>=o.buy()));tradeButtons.add(b);
   }
   Button prev=button(gridX,top+h-25,24,18,"<",()->{page--;refreshOffers();});prev.active=page>0;tradeButtons.add(prev);
   Button next=button(left+w-31,top+h-25,24,18,">",()->{page++;refreshOffers();});next.active=page+1<pages;tradeButtons.add(next);
@@ -97,7 +100,8 @@ public final class ShopScreen extends Screen {
    g.fill(x,y,x+tileW-2,y+tileH-2,TILE);g.renderOutline(x,y,tileW-2,tileH-2,EDGE);
    g.renderItem(item,x+4,y+4);g.renderItemDecorations(font,item,x+4,y+4);
    g.drawString(font,font.plainSubstrByWidth(item.isEmpty()?o.item():item.getHoverName().getString(),tileW-27),x+24,y+7,LIGHT,false);
-   g.drawString(font,font.plainSubstrByWidth((buying?o.buy():o.sell())+" "+o.currency(),tileW-10),x+5,y+26,GOLD,false);
+   g.drawString(font,font.plainSubstrByWidth((buying?o.buy():o.sell())+" "+currencyName(o.currency()),tileW-10),x+5,y+26,currencyColor(o.currency()),false);
+   if(blocked(o))g.drawString(font,font.plainSubstrByWidth(restriction(o),tileW-10),x+5,y+34,0xFFFF9999,false);
    if(mouseX>=x+4&&mouseX<x+20&&mouseY>=y+4&&mouseY<y+20)hovered=item;
   }
   if(visible.isEmpty())g.drawString(font,"No matching offers",gridX+5,gridY+10,MUTED,false);
