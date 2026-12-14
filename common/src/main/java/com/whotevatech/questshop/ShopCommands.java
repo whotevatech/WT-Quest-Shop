@@ -33,16 +33,52 @@ public final class ShopCommands {
   root.then(literal("refresh").executes(c->run(c.getSource(),()->open(c.getSource(),false))));
   root.then(literal("balance").then(argument("currency",StringArgumentType.word()).executes(c->run(c.getSource(),()->{
    var s=c.getSource(); var p=s.getPlayerOrException(); String cur=StringArgumentType.getString(c,"currency");
-   say(s,cur+": "+load(folder(s).resolve("balances.json")).balance(key(p,cur))); return 1;
+   Path dir=folder(s);Ledger l=load(dir.resolve("balances.json"));initialize(dir,l,p,cur);say(s,cur+": "+l.balance(key(p,cur))); return 1;
   }))));
   root.then(literal("buy").then(argument("offer",StringArgumentType.word()).executes(c->transact(c.getSource(),StringArgumentType.getString(c,"offer"),true))));
   root.then(literal("sell").then(argument("offer",StringArgumentType.word()).executes(c->transact(c.getSource(),StringArgumentType.getString(c,"offer"),false))));
   root.then(literal("grant").requires(s->s.hasPermission(2)).then(argument("player",EntityArgument.player()).then(argument("currency",StringArgumentType.word()).then(argument("amount",LongArgumentType.longArg(1,Ledger.MAX)).executes(c->run(c.getSource(),()->{
    var s=c.getSource(); Path path=folder(s).resolve("balances.json"); Ledger l=load(path);
+   initialize(folder(s),l,EntityArgument.getPlayer(c,"player"),StringArgumentType.getString(c,"currency"));
    if(!l.change(key(EntityArgument.getPlayer(c,"player"),StringArgumentType.getString(c,"currency")),LongArgumentType.getLong(c,"amount")))return fail(s,"Balance limit exceeded");
    save(path,l);say(s,"Currency granted");return 1;
   }))))));
+  var admin=literal("admin").requires(s->s.hasPermission(2));
+  admin.then(literal("offer").then(argument("data",StringArgumentType.greedyString()).executes(c->run(c.getSource(),()->editOffer(c.getSource(),StringArgumentType.getString(c,"data"))))));
+  admin.then(literal("delete").then(argument("id",StringArgumentType.word()).executes(c->run(c.getSource(),()->deleteOffer(c.getSource(),StringArgumentType.getString(c,"id"))))));
+  admin.then(literal("currency").then(argument("data",StringArgumentType.greedyString()).executes(c->run(c.getSource(),()->editCurrency(c.getSource(),StringArgumentType.getString(c,"data"))))));
+  root.then(admin);
+  root.then(literal("charge").requires(s->s.hasPermission(2)).then(argument("player",EntityArgument.player()).then(argument("currency",StringArgumentType.word()).then(argument("amount",LongArgumentType.longArg(1,Ledger.MAX)).executes(c->run(c.getSource(),()->adjust(c.getSource(),EntityArgument.getPlayer(c,"player"),StringArgumentType.getString(c,"currency"),-LongArgumentType.getLong(c,"amount"))))))));
   d.register(root);
+ }
+ private static void initialize(Path dir,Ledger l,ServerPlayer p,String currency)throws Exception{
+  String k=key(p,currency);
+  if(!l.snapshot().containsKey(k)){l.restore(k,EconomyConfig.currency(dir,currency).startingBalance());save(dir.resolve("balances.json"),l);}
+ }
+ private static int adjust(CommandSourceStack s,ServerPlayer p,String cur,long delta)throws Exception{
+  Path dir=folder(s);Ledger l=load(dir.resolve("balances.json"));initialize(dir,l,p,cur);
+  if(!l.change(key(p,cur),delta))return fail(s,"Insufficient funds or balance limit");
+  save(dir.resolve("balances.json"),l);say(s,"Balance updated");return 1;
+ }
+ private static int editOffer(CommandSourceStack s,String data)throws Exception{
+  if(data.length()>2048)return fail(s,"Offer too large");Path dir=folder(s);
+  Offer o=GSON.fromJson(data,Offer.class);EconomyConfig.validate(o);
+  if(EconomyConfig.currencies(dir).stream().noneMatch(c->c.id().equals(o.currency())))return fail(s,"Create the currency first");
+  List<Offer> all=new ArrayList<>(List.of(offers(dir)));all.removeIf(a->a.id().equals(o.id()));all.add(o);
+  if(all.size()>256)return fail(s,"Offer limit reached");
+  EconomyConfig.write(dir.resolve("shop.json"),all);say(s,"Offer saved");snapshot(s,true,"Offer saved");return 1;
+ }
+ private static int deleteOffer(CommandSourceStack s,String id)throws Exception{
+  Path dir=folder(s);List<Offer> all=new ArrayList<>(List.of(offers(dir)));
+  if(!all.removeIf(a->a.id().equals(id)))return fail(s,"Unknown offer");
+  EconomyConfig.write(dir.resolve("shop.json"),all);say(s,"Offer deleted");snapshot(s,true,"Offer deleted");return 1;
+ }
+ private static int editCurrency(CommandSourceStack s,String data)throws Exception{
+  if(data.length()>1024)return fail(s,"Currency too large");Path dir=folder(s);
+  EconomyConfig.Currency c=GSON.fromJson(data,EconomyConfig.Currency.class);EconomyConfig.validate(c);
+  var all=EconomyConfig.currencies(dir);all.removeIf(a->a.id().equals(c.id()));all.add(c);
+  if(all.size()>64)return fail(s,"Currency limit reached");
+  EconomyConfig.write(dir.resolve("currencies.json"),all);say(s,"Currency saved");snapshot(s,true,"Currency saved");return 1;
  }
  private static int transact(CommandSourceStack s,String id,boolean buy){
   int result=run(s,()->trade(s,id,buy));
@@ -58,8 +94,8 @@ public final class ShopCommands {
   if(!ShopNetwork.available.test(player))return false;
   Path dir=folder(s); Ledger l=load(dir.resolve("balances.json")); Offer[] offers=offers(dir);
   Map<String,Long> balances=new TreeMap<>();
-  for(Offer o:offers)balances.put(o.currency,l.balance(key(player,o.currency)));
-  String json=GSON.toJson(new ShopView(List.of(offers),balances,status,open));
+  var currencies=EconomyConfig.currencies(dir);for(var c:currencies){initialize(dir,l,player,c.id());balances.put(c.id(),l.balance(key(player,c.id())));}for(Offer o:offers){initialize(dir,l,player,o.currency);balances.put(o.currency,l.balance(key(player,o.currency)));}
+  String json=GSON.toJson(new ShopView(List.of(offers),balances,status,open,s.hasPermission(2),currencies));
   if(json.length()>ShopPayload.MAX_JSON)throw new IllegalArgumentException("Shop configuration exceeds screen data limit");
   ShopNetwork.send.accept(player,new ShopPayload(json));return true;
  }
@@ -70,7 +106,7 @@ public final class ShopCommands {
  private static int trade(CommandSourceStack s,String id,boolean buy) throws Exception {
   ServerPlayer p=s.getPlayerOrException();Path dir=folder(s);Offer o=Arrays.stream(offers(dir)).filter(a->a.id.equals(id)).findFirst().orElseThrow(()->new IllegalArgumentException("Unknown offer"));
   long price=buy?o.buy:o.sell;if(price<=0)return fail(s,"Trade disabled");ResourceLocation rid=ResourceLocation.tryParse(o.item);if(rid==null||!BuiltInRegistries.ITEM.containsKey(rid))return fail(s,"Unknown item");Item item=BuiltInRegistries.ITEM.get(rid);if(item==Items.AIR)return fail(s,"Invalid item");
-  var inv=p.getInventory();Path path=dir.resolve("balances.json");Ledger l=load(path);String k=key(p,o.currency);if(!l.change(k,buy?-price:price))return fail(s,"Insufficient funds or balance limit");
+  var inv=p.getInventory();Path path=dir.resolve("balances.json");Ledger l=load(path);String k=key(p,o.currency);initialize(dir,l,p,o.currency);if(!l.change(k,buy?-price:price))return fail(s,"Insufficient funds or balance limit");
   List<ItemStack> before=new ArrayList<>();for(int i=0;i<36;i++)before.add(inv.getItem(i).copy());
   int remaining=o.count;ItemStack sample=new ItemStack(item);
   try {
