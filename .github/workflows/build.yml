@@ -1,0 +1,35 @@
+name: Build WT Quest Shop
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        loader: [fabric, neoforge]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Test currency ledger
+        run: |
+          mkdir -p /tmp/wt-ledger-tests
+          javac -d /tmp/wt-ledger-tests common/src/main/java/com/whotevatech/questshop/Ledger.java tests/LedgerTest.java
+          java -ea -cp /tmp/wt-ledger-tests LedgerTest
+      - name: Build mod
+        run: gradle --no-daemon :${{ matrix.loader }}:build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wtquestshop-${{ matrix.loader }}-1.21.1
+          path: ${{ matrix.loader }}/build/libs/*.jar
+          if-no-files-found: error
