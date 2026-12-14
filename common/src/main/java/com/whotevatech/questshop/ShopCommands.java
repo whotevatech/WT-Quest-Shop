@@ -46,7 +46,7 @@ public final class ShopCommands {
  }
  private static int transact(CommandSourceStack s,String id,boolean buy){
   int result=run(s,()->trade(s,id,buy));
-  run(s,()->snapshot(s,false,result==1?(buy?"Purchase complete":"Sale complete"):"Trade failed - see chat"));
+  run(s,()->snapshot(s,false,result==1?(buy?"Purchase complete":"Sale complete"):"Trade failed - see chat")?1:0);
   return result;
  }
  private static int open(CommandSourceStack s,boolean open) throws Exception {
