@@ -1,5 +1,5 @@
 """Run an installed dedicated server, check readiness and command registration."""
-import json, pathlib, queue, subprocess, sys, threading, time
+import json, os, pathlib, queue, subprocess, sys, threading, time
 
 root = pathlib.Path(sys.argv[1]).resolve()
 command = sys.argv[2:]
@@ -39,6 +39,10 @@ with (root / "smoke-console.log").open("w", encoding="utf-8") as log:
         p.stdin.flush()
     try:
         expect(lambda l: "Done (" in l and 'For help' in l, 600)
+        if os.environ.get("WT_EXPECT_FTB") == "1":
+            log.flush()
+            if "WT Quest Shop: registered native FTB currency reward" not in (root / "smoke-console.log").read_text(encoding="utf-8"):
+                raise RuntimeError("Native FTB reward registration was not logged")
         send("help wtshop")
         expect(lambda l: "/wtshop" in l and "Unknown" not in l and "Incorrect" not in l, 30)
         send("wtshop admin export")
