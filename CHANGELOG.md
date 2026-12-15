@@ -1,3 +1,12 @@
+# Phase 2 development preview
+- Show configured currency icons, friendly names and colours across shop balances, selection dialogs and native FTB reward/task default presentation.
+- Add colour presets and preview swatches; synchronize currency definitions to clients.
+- Add native WT Currency Balance and WT Currency Submission tasks for FTB Quests 2101.1.41.
+- Add direct quest completion requirements using quest:<hex ID> while preserving legacy unlock keys and template schema.
+- Validate server-side task/team eligibility and persist debit and receipt together to prevent duplicate submission charges.
+- Add unit tests for receipts, balance checks and quest ID syntax; extend four-way dedicated-server smoke tests.
+- Limitations: submissions are all-or-nothing and non-repeatable per team/task; reset/interrupted completion requires reconciliation. Gameplay and CI verification tracked in the Phase 2 PR.
+
 # Development preview — release preparation
 - Add validated portable shop template export and automatic seeding of unconfigured worlds.
 - Add custom currency definitions and starting balances, in-game offer/currency editors, item picker, unlock keys and lifetime/daily/weekly purchase limits.
