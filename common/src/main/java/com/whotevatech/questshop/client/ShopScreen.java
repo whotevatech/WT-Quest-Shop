@@ -34,6 +34,9 @@ public final class ShopScreen extends Screen {
   if(mc.screen instanceof ShopScreen shop){shop.view=data;shop.pending="";shop.rebuild();}
   else if(data.open() && mc.player!=null)mc.setScreen(new ShopScreen(data,mc.screen));
  }
+ java.util.List<EconomyConfig.Currency> currencies(){return view.currencies()==null?List.of():view.currencies();}
+ String uniqueOfferId(String item){String base=item.substring(item.indexOf(':')+1).toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_]","_");if(base.length()>40)base=base.substring(0,40);if(base.isEmpty())base="offer";Set<String> ids=new HashSet<>();for(var o:view.offers())ids.add(o.id());String id=base;int n=2;while(ids.contains(id))id=base+"_"+n++;return id;}
+ private ItemStack currencyIcon(String id){return currencies().stream().filter(c->c.id().equals(id)).findFirst().map(c->{var key=ResourceLocation.tryParse(c.icon());return key!=null&&BuiltInRegistries.ITEM.containsKey(key)?new ItemStack(BuiltInRegistries.ITEM.get(key)):ItemStack.EMPTY;}).orElse(ItemStack.EMPTY);}
  private String restriction(ShopCommands.Offer o){return view.restrictions()==null?"":view.restrictions().getOrDefault(o.id(),"");}
  private boolean blocked(ShopCommands.Offer o){return !restriction(o).isEmpty()&&(buying||restriction(o).startsWith("Locked:"));}
  private int currencyColor(String id){try{return 0xFF000000|Integer.parseInt(view.currencies().stream().filter(c->c.id().equals(id)).findFirst().orElseThrow().color().substring(1),16);}catch(Exception e){return GOLD;}}
@@ -54,7 +57,7 @@ public final class ShopScreen extends Screen {
   int available=Math.max(1,w-sidebar-20);columns=Math.max(1,Math.min(4,available/96));tileW=available/columns;
   rows=Math.max(1,(h-101)/tileH);perPage=columns*rows;
   categories=view.offers().stream().map(ShopCommands.Offer::category).distinct().sorted().toList();
-  int catRows=Math.max(1,(h-85)/22);int maxCatPage=Math.max(0,(categories.size()-1)/catRows);categoryPage=Math.min(categoryPage,maxCatPage);
+  int catRows=Math.max(1,(h-96)/22);int maxCatPage=Math.max(0,(categories.size()-1)/catRows);categoryPage=Math.min(categoryPage,maxCatPage);
   button(left+7,top+48,sidebar-10,20,"All items",()->{category="";page=0;rebuild();}).active=!category.isEmpty();
   for(int i=0;i<catRows&&categoryPage*catRows+i<categories.size();i++){
    String cat=categories.get(categoryPage*catRows+i);
@@ -66,7 +69,7 @@ public final class ShopScreen extends Screen {
   button(gridX+47,top+25,45,20,"Sell",()->{editing=false;buying=false;page=0;rebuild();}).active=editing||buying;
   button(left+w-27,top+5,20,18,"X",this::onClose);
   button(left+w-78,top+25,71,20,editing?"Currencies":"Refresh",()->{if(editing)minecraft.setScreen(new CurrencyListScreen(this,view.currencies()));else action("wtshop refresh");});
-  if(view.admin()){button(left+7,top+25,sidebar-10,19,editing?"Done":"Edit mode",()->{editing=!editing;page=0;rebuild();});if(editing){button(gridX+94,top+25,45,20,"New",()->minecraft.setScreen(new EditorScreen(this,(ShopCommands.Offer)null)));}}
+  if(view.admin()){button(left+7,top+25,sidebar-10,19,editing?"Done":"Edit mode",()->{editing=!editing;page=0;rebuild();});if(editing){button(gridX+94,top+25,40,20,"New",()->minecraft.setScreen(new EditorScreen(this,(ShopCommands.Offer)null)));}}
   search=new EditBox(font,gridX,top+48,Math.max(30,available-2),18,text("Search items"));search.setMaxLength(80);search.setValue(query);search.setHint(text("Search items..."));addRenderableWidget(search);
   search.setResponder(s->{query=s;page=0;refreshOffers();});
   refreshOffers();
@@ -100,9 +103,10 @@ public final class ShopScreen extends Screen {
    g.fill(x,y,x+tileW-2,y+tileH-2,TILE);g.renderOutline(x,y,tileW-2,tileH-2,EDGE);
    g.renderItem(item,x+4,y+4);g.renderItemDecorations(font,item,x+4,y+4);
    g.drawString(font,font.plainSubstrByWidth(item.isEmpty()?o.item():item.getHoverName().getString(),tileW-27),x+24,y+7,LIGHT,false);
-   g.drawString(font,font.plainSubstrByWidth((buying?o.buy():o.sell())+" "+currencyName(o.currency()),tileW-10),x+5,y+26,currencyColor(o.currency()),false);
+   g.drawString(font,font.plainSubstrByWidth((buying?o.buy():o.sell())+" "+currencyName(o.currency()),tileW-29),x+23,y+26,currencyColor(o.currency()),false);
+   g.renderItem(currencyIcon(o.currency()),x+4,y+22);
    if(blocked(o))g.drawString(font,font.plainSubstrByWidth(restriction(o),tileW-10),x+5,y+34,0xFFFF9999,false);
-   if(mouseX>=x+4&&mouseX<x+20&&mouseY>=y+4&&mouseY<y+20)hovered=item;
+   if(mouseX>=x+4&&mouseX<x+tileW-2&&mouseY>=y+4&&mouseY<y+21)hovered=item;
   }
   if(visible.isEmpty())g.drawString(font,"No matching offers",gridX+5,gridY+10,MUTED,false);
   String status=pending.isEmpty()?view.status():pending;
