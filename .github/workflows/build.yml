@@ -21,7 +21,7 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.13'
+          gradle-version: '9.6.1'
       - name: Test currency ledger
         run: |
           mkdir -p /tmp/wt-ledger-tests
@@ -51,10 +51,10 @@ jobs:
           cp "${jars[0]}" "$root/mods/"
           cd "$root"
           if [ "${{ matrix.loader }}" = fabric ]; then
-            curl --fail --location --retry 3 -o server.jar 'https://meta.fabricmc.net/v2/versions/loader/1.21.1/0.16.14/1.0.1/server/jar'
-            curl --fail --location --retry 3 -o mods/fabric-api.jar 'https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/0.116.7%2B1.21.1/fabric-api-0.116.7%2B1.21.1.jar'
+            curl --fail --location --retry 3 -o server.jar 'https://meta.fabricmc.net/v2/versions/loader/1.21.1/0.20.1/1.0.1/server/jar'
+            curl --fail --location --retry 3 -o mods/fabric-api.jar 'https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/0.116.17%2B1.21.1/fabric-api-0.116.17%2B1.21.1.jar'
           else
-            curl --fail --location --retry 3 -o installer.jar 'https://maven.neoforged.net/releases/net/neoforged/neoforge/21.1.172/neoforge-21.1.172-installer.jar'
+            curl --fail --location --retry 3 -o installer.jar 'https://maven.neoforged.net/releases/net/neoforged/neoforge/21.1.265/neoforge-21.1.265-installer.jar'
             java -jar installer.jar --installServer
             printf '%s\n' '-Xms512M' '-Xmx2G' > user_jvm_args.txt
           fi
