@@ -8,12 +8,40 @@ import net.minecraft.world.item.*;
 import java.util.*;
 public final class ItemPickerScreen extends Screen {
  private final EditorScreen parent;private final int field;
- private String query="";private int page,x,y,w,rows;private List<Item> items=List.of();private final List<Button> choices=new ArrayList<>();
+ private String query="";private int page,x,y,w,rows,cols;private boolean inventory=false;
+ private List<Entry> items=List.of(),catalog=List.of();
+ private Button prev,next;
+ private record Entry(Item item,String id,String name){}
  public ItemPickerScreen(EditorScreen parent,int field){super(Component.literal("Select item"));this.parent=parent;this.field=field;}
- @Override protected void init(){choices.clear();w=Math.min(width-16,360);x=(width-w)/2;y=12;rows=Math.max(1,(height-82)/21);EditBox q=new EditBox(font,x,y+19,w,18,Component.literal("Search"));q.setValue(query);q.setHint(Component.literal("Search item name or ID"));addRenderableWidget(q);q.setResponder(v->{query=v;page=0;refresh();});refresh();}
+ @Override protected void init(){
+  w=Math.min(width-16,520);x=(width-w)/2;y=12;cols=Math.max(1,w/22);rows=Math.max(1,(height-92)/22);
+  catalog=BuiltInRegistries.ITEM.stream().filter(i->i!=Items.AIR).map(i->new Entry(i,BuiltInRegistries.ITEM.getKey(i).toString(),new ItemStack(i).getHoverName().getString())).toList();
+  EditBox q=new EditBox(font,x,y+18,w,18,Component.literal("Search"));q.setValue(query);q.setHint(Component.literal("Search name or @mod"));addRenderableWidget(q);q.setResponder(v->{query=v;page=0;refresh();});
+  button(x,y+39,80,inventory?"All items":"Inventory",()->{inventory=!inventory;page=0;clearWidgets();init();});
+  prev=button(x,height-24,40,"<",()->{page--;refresh();});
+  next=button(x+w-40,height-24,40,">",()->{page++;refresh();});
+  button(x+w/2-30,height-24,60,"Back",this::onClose);refresh();
+ }
  private Button button(int x,int y,int w,String name,Runnable r){return addRenderableWidget(Button.builder(Component.literal(name),b->r.run()).bounds(x,y,w,19).build());}
- private void refresh(){for(Button b:choices)removeWidget(b);choices.clear();String q=query.toLowerCase(Locale.ROOT);items=BuiltInRegistries.ITEM.stream().filter(i->i!=Items.AIR).filter(i->BuiltInRegistries.ITEM.getKey(i).toString().contains(q)||new ItemStack(i).getHoverName().getString().toLowerCase(Locale.ROOT).contains(q)).sorted(Comparator.comparing(i->BuiltInRegistries.ITEM.getKey(i).toString())).toList();int pages=Math.max(1,(items.size()+rows-1)/rows);page=Math.min(page,pages-1);for(int i=0;i<rows&&page*rows+i<items.size();i++){Item item=items.get(page*rows+i);String id=BuiltInRegistries.ITEM.getKey(item).toString();choices.add(button(x+23,y+42+i*21,w-23,font.plainSubstrByWidth(id,w-35),()->parent.picked(field,id)));}Button prev=button(x,height-24,45,"<",()->{page--;refresh();});prev.active=page>0;choices.add(prev);Button next=button(x+w-45,height-24,45,">",()->{page++;refresh();});next.active=page+1<pages;choices.add(next);choices.add(button(x+w/2-30,height-24,60,"Back",this::onClose));}
- @Override public void render(GuiGraphics g,int mx,int my,float dt){g.fill(0,0,width,height,0xE024272D);g.drawString(font,title,x,y,0xFFFFD27A,false);super.render(g,mx,my,dt);for(int i=0;i<rows&&page*rows+i<items.size();i++)g.renderItem(new ItemStack(items.get(page*rows+i)),x+2,y+43+i*21);}
+ private int pages(){return Math.max(1,(items.size()+rows*cols-1)/(rows*cols));}
+ private void refresh(){
+  String q=query.trim().toLowerCase(Locale.ROOT);
+  Set<Item> held=new HashSet<>();if(inventory&&minecraft.player!=null)for(int i=0;i<minecraft.player.getInventory().getContainerSize();i++)held.add(minecraft.player.getInventory().getItem(i).getItem());
+  items=catalog.stream().filter(e->!inventory||held.contains(e.item())).filter(e->{for(String term:q.split("\\s+")){if(term.startsWith("@")){if(!e.id().split(":",2)[0].contains(term.substring(1)))return false;}else if(!e.id().contains(term)&&!e.name().toLowerCase(Locale.ROOT).contains(term))return false;}return true;}).sorted(Comparator.<Entry>comparingInt(e->e.name().equalsIgnoreCase(q)?0:e.name().toLowerCase(Locale.ROOT).startsWith(q)?1:2).thenComparing(Entry::name).thenComparing(Entry::id)).toList();
+  page=Math.max(0,Math.min(page,pages()-1));prev.active=page>0;next.active=page+1<pages();
+ }
+ private int index(double mx,double my){if(mx<x||my<y+62||mx>=x+cols*22||my>=y+62+rows*22)return -1;int i=page*rows*cols+(int)((my-y-62)/22)*cols+(int)((mx-x)/22);return i<items.size()?i:-1;}
+ @Override public boolean mouseClicked(double mx,double my,int button){int i=index(mx,my);if(button==0&&i>=0){parent.picked(field,items.get(i).id());return true;}return super.mouseClicked(mx,my,button);}
+ @Override public boolean mouseScrolled(double mx,double my,double dx,double dy){if(dy==0)return false;page+=dy<0?1:-1;refresh();return true;}
+ @Override public void render(GuiGraphics g,int mx,int my,float dt){
+  g.fill(0,0,width,height,0xE024272D);g.drawString(font,title,x,y,0xFFFFD27A,false);
+  g.drawString(font,items.size()+" items | "+(page+1)+"/"+pages(),x+86,y+44,0xFFECEFF1,false);
+  int hovered=index(mx,my);
+  for(int i=0;i<rows*cols&&page*rows*cols+i<items.size();i++){int idx=page*rows*cols+i,px=x+i%cols*22,py=y+62+i/cols*22;g.fill(px,py,px+21,py+21,idx==hovered?0xFF66717D:0xFF343940);g.renderOutline(px,py,21,21,0xFF50565F);g.renderItem(new ItemStack(items.get(idx).item()),px+2,py+2);}
+  super.render(g,mx,my,dt);
+  if(hovered>=0)g.renderTooltip(font,new ItemStack(items.get(hovered).item()),mx,my);
+ }
+ @Override public void renderBackground(GuiGraphics g,int mx,int my,float dt){}
  @Override public void onClose(){minecraft.setScreen(parent);}
  @Override public boolean isPauseScreen(){return false;}
 }
