@@ -34,7 +34,7 @@ Trades preflight inventory space/items, write a pending-trade marker before muta
 Run `/wtshop admin recovery_status` (permission level 2). If paused, stop the server, back up the entire world and inspect `<world>/wtquestshop/pending-trade.json`. The marker records the affected UUID, offer, item, currency, expected before/after balances, item counts and purchase counter. Compare saved player data and ledger against those values. Counts are evidence, not proof: other player actions or mods may have changed inventory. Prefer restoring a verified consistent full-world backup if uncertain. Only after reconciling the world and ledger offline, archive the marker outside the world folder and restart. Never delete the marker merely to bypass the pause. No automatic repair is attempted.
 
 ## Build
-Use JDK 21 and Gradle 8.13: `gradle :fabric:build :neoforge:build`. CI builds both loaders, runs ledger/progression tests and attempts dedicated-server startup using packaged JARs. Download the matching loader artifact from GitHub Actions. A successful startup test is not a multiplayer gameplay test.
+Use JDK 21 and Gradle 9.6.1 (Architectury Loom 1.17.495): `gradle :fabric:build :neoforge:build`. CI builds both loaders, runs ledger/progression tests and attempts dedicated-server startup using packaged JARs both standalone and alongside the pinned FTB stack. The FTB smoke check asserts native reward registration. Download the matching loader artifact from GitHub Actions. A successful startup test is not a multiplayer gameplay test.
 
 ## Roadmap
 Native FTB reward testing and tasks, direct quest requirements, shared team wallets, physical currencies and expanded transaction recovery.
