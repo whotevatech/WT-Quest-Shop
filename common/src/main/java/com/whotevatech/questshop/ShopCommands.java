@@ -34,13 +34,13 @@ public final class ShopCommands {
   var root=literal("wtshop").executes(c->run(c.getSource(),()->open(c.getSource(),true)));
   root.then(literal("chat").executes(c->run(c.getSource(),()->list(c.getSource()))));
   root.then(literal("refresh").executes(c->run(c.getSource(),()->open(c.getSource(),false))));
-  root.then(literal("balance").then(argument("currency",StringArgumentType.word()).executes(c->run(c.getSource(),()->{
+  root.then(literal("balance").executes(c->run(c.getSource(),()->allBalances(c.getSource()))).then(argument("currency",StringArgumentType.word()).suggests(ShopCommands::suggestCurrencies).executes(c->run(c.getSource(),()->{
    var s=c.getSource(); var p=s.getPlayerOrException(); String cur=StringArgumentType.getString(c,"currency");
-   Path dir=folder(s);Ledger l=load(dir.resolve("balances.json"));initialize(dir,l,p,cur);say(s,cur+": "+l.balance(key(p,cur))); return 1;
+   Path dir=folder(s);Ledger l=load(dir.resolve("balances.json"));initialize(dir,l,p,cur);say(s,EconomyConfig.currency(dir,cur).name()+": "+l.balance(key(p,cur))); return 1;
   }))));
-  root.then(literal("buy").then(argument("offer",StringArgumentType.word()).executes(c->transact(c.getSource(),StringArgumentType.getString(c,"offer"),true))));
-  root.then(literal("sell").then(argument("offer",StringArgumentType.word()).executes(c->transact(c.getSource(),StringArgumentType.getString(c,"offer"),false))));
-  root.then(literal("grant").requires(s->s.hasPermission(2)).then(argument("player",EntityArgument.player()).then(argument("currency",StringArgumentType.word()).then(argument("amount",LongArgumentType.longArg(1,Ledger.MAX)).executes(c->run(c.getSource(),()->{
+  root.then(literal("buy").then(argument("offer",StringArgumentType.word()).suggests(ShopCommands::suggestOffers).executes(c->transact(c.getSource(),StringArgumentType.getString(c,"offer"),true))));
+  root.then(literal("sell").then(argument("offer",StringArgumentType.word()).suggests(ShopCommands::suggestOffers).executes(c->transact(c.getSource(),StringArgumentType.getString(c,"offer"),false))));
+  root.then(literal("grant").requires(s->s.hasPermission(2)).then(argument("player",EntityArgument.player()).then(argument("currency",StringArgumentType.word()).suggests(ShopCommands::suggestCurrencies).then(argument("amount",LongArgumentType.longArg(1,Ledger.MAX)).executes(c->run(c.getSource(),()->{
    var s=c.getSource(); Path path=folder(s).resolve("balances.json"); Ledger l=load(path);
    initialize(folder(s),l,EntityArgument.getPlayer(c,"player"),StringArgumentType.getString(c,"currency"));
    if(!l.change(key(EntityArgument.getPlayer(c,"player"),StringArgumentType.getString(c,"currency")),LongArgumentType.getLong(c,"amount")))return fail(s,"Balance limit exceeded");
@@ -51,7 +51,7 @@ public final class ShopCommands {
   admin.then(literal("delete").then(argument("id",StringArgumentType.word()).executes(c->run(c.getSource(),()->deleteOffer(c.getSource(),StringArgumentType.getString(c,"id"))))));
   admin.then(literal("currency").then(argument("data",StringArgumentType.greedyString()).executes(c->run(c.getSource(),()->editCurrency(c.getSource(),StringArgumentType.getString(c,"data"))))));
   root.then(admin);
-  root.then(literal("charge").requires(s->s.hasPermission(2)).then(argument("player",EntityArgument.player()).then(argument("currency",StringArgumentType.word()).then(argument("amount",LongArgumentType.longArg(1,Ledger.MAX)).executes(c->run(c.getSource(),()->adjust(c.getSource(),EntityArgument.getPlayer(c,"player"),StringArgumentType.getString(c,"currency"),-LongArgumentType.getLong(c,"amount"))))))));
+  root.then(literal("charge").requires(s->s.hasPermission(2)).then(argument("player",EntityArgument.player()).then(argument("currency",StringArgumentType.word()).suggests(ShopCommands::suggestCurrencies).then(argument("amount",LongArgumentType.longArg(1,Ledger.MAX)).executes(c->run(c.getSource(),()->adjust(c.getSource(),EntityArgument.getPlayer(c,"player"),StringArgumentType.getString(c,"currency"),-LongArgumentType.getLong(c,"amount"))))))));
   var unlock=literal("unlock").requires(s->s.hasPermission(2));
   unlock.then(argument("player",EntityArgument.player()).then(argument("key",StringArgumentType.word()).executes(c->run(c.getSource(),()->setUnlock(c.getSource(),EntityArgument.getPlayer(c,"player"),StringArgumentType.getString(c,"key"),true)))));
   root.then(unlock);
@@ -59,6 +59,17 @@ public final class ShopCommands {
   lock.then(argument("player",EntityArgument.player()).then(argument("key",StringArgumentType.word()).executes(c->run(c.getSource(),()->setUnlock(c.getSource(),EntityArgument.getPlayer(c,"player"),StringArgumentType.getString(c,"key"),false)))));
   root.then(lock);
   d.register(root);
+ }
+ private static java.util.concurrent.CompletableFuture<com.mojang.brigadier.suggestion.Suggestions> suggestCurrencies(com.mojang.brigadier.context.CommandContext<CommandSourceStack> c,com.mojang.brigadier.suggestion.SuggestionsBuilder b){
+  try{return SharedSuggestionProvider.suggest(EconomyConfig.currencies(folder(c.getSource())).stream().map(EconomyConfig.Currency::id),b);}catch(Exception e){return b.buildFuture();}
+ }
+ private static java.util.concurrent.CompletableFuture<com.mojang.brigadier.suggestion.Suggestions> suggestOffers(com.mojang.brigadier.context.CommandContext<CommandSourceStack> c,com.mojang.brigadier.suggestion.SuggestionsBuilder b){
+  try{return SharedSuggestionProvider.suggest(Arrays.stream(offers(folder(c.getSource()))).map(Offer::id),b);}catch(Exception e){return b.buildFuture();}
+ }
+ private static int allBalances(CommandSourceStack s)throws Exception{
+  ServerPlayer p=s.getPlayerOrException();Path dir=folder(s);Ledger l=load(dir.resolve("balances.json"));
+  Set<String> ids=new TreeSet<>();for(var c:EconomyConfig.currencies(dir))ids.add(c.id());for(var o:offers(dir))ids.add(o.currency());
+  for(String id:ids){initialize(dir,l,p,id);say(s,EconomyConfig.currency(dir,id).name()+": "+l.balance(key(p,id))+" ("+id+")");}return 1;
  }
  private static int setUnlock(CommandSourceStack s,ServerPlayer p,String unlock,boolean enabled)throws Exception{
   if(!valid(unlock))return fail(s,"Invalid unlock ID");Path path=folder(s).resolve("balances.json");Ledger l=load(path);
