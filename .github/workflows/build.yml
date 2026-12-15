@@ -12,6 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         loader: [fabric, neoforge]
+        integration: [standalone, ftb]
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -33,7 +34,7 @@ jobs:
         run: gradle --no-daemon :${{ matrix.loader }}:build
       - uses: actions/upload-artifact@v4
         with:
-          name: wtquestshop-${{ matrix.loader }}-1.21.1
+          name: wtquestshop-${{ matrix.loader }}-1.21.1${{ matrix.integration == 'ftb' && '-ftb-test' || '' }}
           path: |
             ${{ matrix.loader }}/build/libs/*.jar
             !${{ matrix.loader }}/build/libs/*-sources.jar
@@ -58,7 +59,22 @@ jobs:
             java -jar installer.jar --installServer
             printf '%s\n' '-Xms512M' '-Xmx2G' > user_jvm_args.txt
           fi
+      - name: Install optional FTB integration stack
+        if: matrix.integration == 'ftb'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/wt-server/mods"
+          loader="${{ matrix.loader }}"
+          for spec in ftb-quests:2101.1.41 ftb-library:2101.1.41 ftb-teams:2101.1.9; do
+            artifact="${spec%:*}-$loader"
+            version="${spec#*:}"
+            curl --fail --location --retry 3 -o "$artifact.jar" "https://maven.ftb.dev/releases/dev/ftb/mods/$artifact/$version/$artifact-$version.jar"
+          done
+          curl --fail --location --retry 3 -o architectury.jar "https://maven.architectury.dev/dev/architectury/architectury-$loader/13.0.11/architectury-$loader-13.0.11.jar"
       - name: Boot packaged mod on dedicated server
+        env:
+          WT_EXPECT_FTB: ${{ matrix.integration == 'ftb' && '1' || '0' }}
         shell: bash
         run: |
           if [ "${{ matrix.loader }}" = fabric ]; then
@@ -70,7 +86,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: server-smoke-${{ matrix.loader }}
+          name: server-smoke-${{ matrix.loader }}-${{ matrix.integration }}
           path: |
             ${{ runner.temp }}/wt-server/smoke-console.log
             ${{ runner.temp }}/wt-server/logs/latest.log
