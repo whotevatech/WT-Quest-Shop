@@ -8,9 +8,6 @@
   ],
   "tooltip": [
     {
-      "text": "WT Quest Shop"
-    },
-    {
       "text": "Buy and sell items with quest currency",
       "color": "gray"
     }
