@@ -2,5 +2,7 @@
   "sidebar_button.wtquestshop.shop": "WT Quest Shop",
   "ftbquests.reward.wtquestshop.currency": "WT Currency",
   "wtquestshop.reward.currency": "Currency ID",
-  "wtquestshop.reward.amount": "Amount"
+  "wtquestshop.reward.amount": "Amount",
+  "ftbquests.task.wtquestshop.currency_submission": "WT Currency Submission",
+  "ftbquests.task.wtquestshop.currency_balance": "WT Currency Balance"
 }

@@ -43,6 +43,8 @@ with (root / "smoke-console.log").open("w", encoding="utf-8") as log:
             log.flush()
             if "WT Quest Shop: registered native FTB currency reward" not in (root / "smoke-console.log").read_text(encoding="utf-8"):
                 raise RuntimeError("Native FTB reward registration was not logged")
+            if "WT Quest Shop: registered native FTB currency tasks and quest locks" not in (root / "smoke-console.log").read_text(encoding="utf-8"):
+                raise RuntimeError("Native task registration was not logged")
         send("help wtshop")
         expect(lambda l: "/wtshop" in l and "Unknown" not in l and "Incorrect" not in l, 30)
         send("wtshop admin export")
@@ -62,6 +64,17 @@ with (root / "smoke-console.log").open("w", encoding="utf-8") as log:
         marker.unlink()
         send("wtshop admin recovery_status")
         expect(lambda l: "No pending trade" in l, 30)
+        currency = {"id":"tokens","name":"Quest Tokens","icon":"minecraft:emerald","color":"#55FF55","startingBalance":20}
+        send("wtshop admin currency " + json.dumps(currency,separators=(",",":")))
+        expect(lambda l: "Currency saved" in l, 30)
+        offer = {"id":"quest_test","item":"minecraft:diamond","count":1,"currency":"tokens","buy":10,"sell":0,"category":"Quest","unlock":"quest:ABC123","limitMode":"unlimited","limitCount":1}
+        send("wtshop admin offer " + json.dumps(offer,separators=(",",":")))
+        expect(lambda l: "Offer saved" in l, 30)
+        send("wtshop admin export")
+        expect(lambda l: "Exported config/wtquestshop/template.json" in l, 30)
+        updated = json.loads((root / "config/wtquestshop/template.json").read_text())
+        assert currency in updated["currencies"]
+        assert offer in updated["offers"]
         send("list")
         expect(lambda l: "players online" in l or ("There are" in l and "players" in l), 30)
         send("stop")

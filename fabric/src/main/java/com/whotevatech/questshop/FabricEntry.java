@@ -10,6 +10,7 @@ public class FabricEntry implements ModInitializer {
   PayloadTypeRegistry.playS2C().register(ShopPayload.TYPE,ShopPayload.CODEC);
   ShopNetwork.available=p->ServerPlayNetworking.canSend(p,ShopPayload.TYPE);
   ShopNetwork.send=ServerPlayNetworking::send;
+  net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.JOIN.register((handler,sender,server)->ShopCommands.syncCurrencyPresentation(handler.player));
   CommandRegistrationCallback.EVENT.register((dispatcher,access,environment)->ShopCommands.register(dispatcher));
  }
 }

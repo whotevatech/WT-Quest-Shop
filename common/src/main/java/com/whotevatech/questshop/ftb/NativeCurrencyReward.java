@@ -21,6 +21,7 @@ public final class NativeCurrencyReward extends Reward {
  private long amount=100;
  public static void register(){
   type=RewardTypes.register(ResourceLocation.fromNamespaceAndPath("wtquestshop","currency"),NativeCurrencyReward::new,()->Icon.getIcon("minecraft:item/gold_nugget"));
+  NativeCurrencyTask.register();
   System.out.println("WT Quest Shop: registered native FTB currency reward");
  }
  public NativeCurrencyReward(long id,Quest quest){super(id,quest);}
@@ -46,6 +47,7 @@ public final class NativeCurrencyReward extends Reward {
   // FTB owns reward eligibility and claim tracking; WT owns the validated ledger change.
   return ShopCommands.grantQuestReward(player,currency,amount);
  }
- @Override public Component getAltTitle(){return Component.literal("+"+amount+" "+currency+" (WT Quest Shop)");}
+ @Override public Component getAltTitle(){return Component.literal("+"+amount+" "+com.whotevatech.questshop.CurrencyPresentation.name(currency)+" (WT Quest Shop)").withStyle(st->st.withColor(com.whotevatech.questshop.CurrencyPresentation.color(currency)));}
+ @Override public Icon getAltIcon(){return com.whotevatech.questshop.CurrencyPresentation.definition(currency).map(c->dev.ftb.mods.ftblibrary.icon.ItemIcon.getItemIcon(new net.minecraft.world.item.ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(ResourceLocation.parse(c.icon()))))).orElseGet(()->getType().getIconSupplier());}
  @Override public String getButtonText(){return "+"+amount;}
 }

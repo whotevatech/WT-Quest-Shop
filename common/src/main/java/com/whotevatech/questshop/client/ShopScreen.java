@@ -31,16 +31,18 @@ public final class ShopScreen extends Screen {
   Minecraft mc=Minecraft.getInstance();
   ShopView data;
   try{data=GSON.fromJson(packet.json(),ShopView.class);if(data==null||data.offers()==null||data.balances()==null)return;}catch(RuntimeException e){return;}
+  CurrencyPresentation.update(data.currencies());
+  if("currency_metadata".equals(data.status()))return;
   if(mc.screen instanceof ShopScreen shop){shop.view=data;shop.pending="";shop.rebuild();}
   else if(data.open() && mc.player!=null)mc.setScreen(new ShopScreen(data,mc.screen));
  }
  java.util.List<EconomyConfig.Currency> currencies(){return view.currencies()==null?List.of():view.currencies();}
  String uniqueOfferId(String item){String base=item.substring(item.indexOf(':')+1).toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_]","_");if(base.length()>40)base=base.substring(0,40);if(base.isEmpty())base="offer";Set<String> ids=new HashSet<>();for(var o:view.offers())ids.add(o.id());String id=base;int n=2;while(ids.contains(id))id=base+"_"+n++;return id;}
- private ItemStack currencyIcon(String id){return currencies().stream().filter(c->c.id().equals(id)).findFirst().map(c->{var key=ResourceLocation.tryParse(c.icon());return key!=null&&BuiltInRegistries.ITEM.containsKey(key)?new ItemStack(BuiltInRegistries.ITEM.get(key)):ItemStack.EMPTY;}).orElse(ItemStack.EMPTY);}
+ ItemStack currencyIcon(String id){return currencies().stream().filter(c->c.id().equals(id)).findFirst().map(c->{var key=ResourceLocation.tryParse(c.icon());return key!=null&&BuiltInRegistries.ITEM.containsKey(key)?new ItemStack(BuiltInRegistries.ITEM.get(key)):ItemStack.EMPTY;}).orElse(ItemStack.EMPTY);}
  private String restriction(ShopCommands.Offer o){return view.restrictions()==null?"":view.restrictions().getOrDefault(o.id(),"");}
  private boolean blocked(ShopCommands.Offer o){return !restriction(o).isEmpty()&&(buying||restriction(o).startsWith("Locked:"));}
- private int currencyColor(String id){try{return 0xFF000000|Integer.parseInt(view.currencies().stream().filter(c->c.id().equals(id)).findFirst().orElseThrow().color().substring(1),16);}catch(Exception e){return GOLD;}}
- private String currencyName(String id){return view.currencies()==null?id:view.currencies().stream().filter(c->c.id().equals(id)).map(EconomyConfig.Currency::name).findFirst().orElse(id);}
+ int currencyColor(String id){try{return 0xFF000000|Integer.parseInt(view.currencies().stream().filter(c->c.id().equals(id)).findFirst().orElseThrow().color().substring(1),16);}catch(Exception e){return GOLD;}}
+ String currencyName(String id){return view.currencies()==null?id:view.currencies().stream().filter(c->c.id().equals(id)).map(EconomyConfig.Currency::name).findFirst().orElse(id);}
  private Component text(String s){return Component.literal(s);}
  void submit(String cmd){action(cmd);}
  private void action(String cmd){if(minecraft!=null&&minecraft.getConnection()!=null){pending="Waiting for server...";minecraft.getConnection().sendCommand(cmd);}}
@@ -94,8 +96,16 @@ public final class ShopScreen extends Screen {
   g.fill(left+1,top+1,left+w-1,top+23,0xFF30353D);
   g.fill(left+sidebar+2,top+24,left+sidebar+3,top+h-2,EDGE);
   g.drawString(font,"WT QUEST SHOP",left+8,top+8,LIGHT,false);
-  String balance=view.balances().entrySet().stream().sorted(Map.Entry.comparingByKey()).map(e->e.getValue()+" "+currencyName(e.getKey())).collect(Collectors.joining("  |  "));
-  g.drawString(font,font.plainSubstrByWidth(balance,Math.max(0,w-145)),left+122,top+8,GOLD,false);
+  int bx=left+122;
+  for(var entry:new TreeMap<>(view.balances()).entrySet()){
+   String label=entry.getValue()+" "+currencyName(entry.getKey());
+   int remainingWidth=left+w-30-bx;
+   if(remainingWidth<25)break;
+   g.renderItem(currencyIcon(entry.getKey()),bx,top+3);
+   String fitted=font.plainSubstrByWidth(label,remainingWidth-18);
+   g.drawString(font,fitted,bx+18,top+8,currencyColor(entry.getKey()),false);
+   bx+=18+font.width(fitted)+8;
+  }
   if(!view.admin())g.drawString(font,"Categories",left+8,top+32,MUTED,false);
   ItemStack hovered=ItemStack.EMPTY;
   for(int i=0;i<visible.size();i++){
@@ -114,6 +124,7 @@ public final class ShopScreen extends Screen {
   g.drawCenteredString(font,(page+1)+"/"+pages+"  "+font.plainSubstrByWidth(status==null?"":status,Math.max(20,w-sidebar-100)),gridX+(w-sidebar-20)/2,top+h-20,MUTED);
   super.render(g,mouseX,mouseY,delta);
   if(!hovered.isEmpty())g.renderTooltip(font,hovered,mouseX,mouseY);
+  else if(mouseY>=top&&mouseY<top+23&&mouseX>=left+122&&mouseX<left+w-28){var lines=new ArrayList<Component>();for(var e:new TreeMap<>(view.balances()).entrySet())lines.add(Component.literal(e.getValue()+" "+currencyName(e.getKey())).withStyle(st->st.withColor(currencyColor(e.getKey())&0xFFFFFF)));g.renderComponentTooltip(font,lines,mouseX,mouseY);}
  }
  @Override public void renderBackground(GuiGraphics g,int mx,int my,float dt){}
  @Override public boolean isPauseScreen(){return false;}

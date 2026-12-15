@@ -26,10 +26,11 @@ jobs:
       - name: Test currency ledger
         run: |
           mkdir -p /tmp/wt-ledger-tests
-          javac -d /tmp/wt-ledger-tests common/src/main/java/com/whotevatech/questshop/Ledger.java common/src/main/java/com/whotevatech/questshop/Progression.java common/src/main/java/com/whotevatech/questshop/TradeJournal.java tests/LedgerTest.java tests/ProgressionTest.java tests/TradeJournalTest.java
+          javac -d /tmp/wt-ledger-tests common/src/main/java/com/whotevatech/questshop/Ledger.java common/src/main/java/com/whotevatech/questshop/Progression.java common/src/main/java/com/whotevatech/questshop/TradeJournal.java tests/LedgerTest.java tests/ProgressionTest.java tests/TradeJournalTest.java common/src/main/java/com/whotevatech/questshop/QuestEconomy.java tests/QuestEconomyTest.java
           java -ea -cp /tmp/wt-ledger-tests LedgerTest
           java -ea -cp /tmp/wt-ledger-tests ProgressionTest
           java -ea -cp /tmp/wt-ledger-tests TradeJournalTest
+          java -ea -cp /tmp/wt-ledger-tests QuestEconomyTest
       - name: Build mod
         run: gradle --no-daemon :${{ matrix.loader }}:build
       - uses: actions/upload-artifact@v4
