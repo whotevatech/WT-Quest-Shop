@@ -174,8 +174,13 @@ public final class ShopCommands {
   ShopNetwork.send.accept(player,new ShopPayload(json));return true;
  }
  private static int list(CommandSourceStack s) throws Exception {
-  s.getPlayerOrException(); say(s,"=== WT Quest Shop ===");
-  for(Offer o:offers(folder(s))){ MutableComponent line=Component.literal(o.category+" | "+o.count+" x "+o.item+" "); if(o.buy>0)line.append(Component.literal("[Buy "+o.buy+" "+o.currency+"] ").withStyle(st->st.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND,"/wtshop buy "+o.id)))); if(o.sell>0)line.append(Component.literal("[Sell "+o.sell+" "+o.currency+"]").withStyle(st->st.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND,"/wtshop sell "+o.id)))); s.sendSuccess(()->line,false); } return 1;
+  s.getPlayerOrException();Path dir=folder(s);ShopSettings settings=ShopSettings.read(dir);say(s,"=== "+settings.title()+" ===");
+  for(Offer o:offers(dir)){
+   MutableComponent line=Component.literal(settings.category(o.category()).name()+" | "+o.count()+" x "+o.item()+" ");
+   if(o.buy()>0){List<String> price=new ArrayList<>();for(var entry:PurchaseRules.costs(o.currency(),o.buy(),settings.rule(o.id())).entrySet())price.add(entry.getValue()+" "+EconomyConfig.currency(dir,entry.getKey()).name());line.append(Component.literal("[Buy "+String.join(" + ",price)+"] ").withStyle(st->st.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND,"/wtshop buy "+o.id()))));}
+   if(o.sell()>0)line.append(Component.literal("[Sell "+o.sell()+" "+EconomyConfig.currency(dir,o.currency()).name()+"]").withStyle(st->st.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND,"/wtshop sell "+o.id()))));
+   s.sendSuccess(()->line,false);
+  }return 1;
  }
  private static int trade(CommandSourceStack s,String id,boolean buy) throws Exception {
   ServerPlayer p=s.getPlayerOrException();if(!s.getServer().isSameThread())return fail(s,"Server thread required");Path dir=folder(s);TradeJournal.requireClear(dir);ShopSettings settings=ShopSettings.read(dir);Offer o=Arrays.stream(offers(dir)).filter(a->a.id.equals(id)).findFirst().orElseThrow(()->new IllegalArgumentException("Unknown offer"));
