@@ -30,15 +30,24 @@ public final class EditorScreen extends Screen {
  private Button button(int x,int y,int w,String name,Runnable r){return addRenderableWidget(Button.builder(Component.literal(name),b->r.run()).bounds(x,y,w,18).build());}
  @Override protected void init(){
   w=Math.min(width-16,390);x=(width-w)/2;step=Math.max(12,Math.min(19,(height-75)/labels.length));y=Math.max(4,(height-(65+labels.length*step))/2);fields.clear();
-  for(int i=0;i<labels.length;i++){final int k=i;EditBox b=new EditBox(font,x+112,y+24+i*step,w-120,Math.min(17,step-1),Component.literal(labels[i]));b.setMaxLength(256);b.setValue(values[i]);b.setResponder(v->values[k]=v);if(i==0&&original!=null)b.setEditable(false);fields.add(addRenderableWidget(b));}
+  for(int i=0;i<labels.length;i++){final int k=i;
+   if(!currency&&(i==3||i==8)){
+    List<String> options=i==3?parent.currencies().stream().map(EconomyConfig.Currency::id).toList():List.of("unlimited","once","daily","weekly");
+    String caption=i==3?parent.currencies().stream().filter(c->c.id().equals(values[k])).map(EconomyConfig.Currency::name).findFirst().orElse(values[k]):values[k];
+    button(x+112,y+24+i*step,w-120,font.plainSubstrByWidth(caption+"  >",w-130),()->minecraft.setScreen(new ChoiceScreen(this,k,options)));
+    continue;
+   }
+   EditBox b=new EditBox(font,x+112,y+24+i*step,w-120,Math.min(17,step-1),Component.literal(labels[i]));b.setMaxLength(256);b.setValue(values[i]);if((currency&&i==4)||(!currency&&(i==2||i==4||i==5||i==9)))b.setFilter(v->v.matches("[0-9]*"));b.setResponder(v->values[k]=v);if(i==0&&original!=null)b.setEditable(false);fields.add(addRenderableWidget(b));}
   int bottom=y+25+labels.length*step;
   button(x+8,bottom,65,"Cancel",this::onClose);
   button(x+w-75,bottom,67,"Save",this::save);
   if(!currency&&original!=null)button(x+80,bottom,75,"Delete",()->{if(!confirmDelete){confirmDelete=true;status="Press Delete again to confirm";}else send("wtshop admin delete "+original);});
   button(x+160,bottom,75,"Pick item",()->minecraft.setScreen(new ItemPickerScreen(this,currency?2:1)));
  }
- void picked(int index,String id){values[index]=id;minecraft.setScreen(this);}
+ void picked(int index,String id){values[index]=id;if(!currency&&index==1&&original==null)values[0]=parent.uniqueOfferId(id);minecraft.setScreen(this);}
+ void choose(int index,String value){values[index]=value;minecraft.setScreen(this);}
  private void save(){try{
+  values[0]=values[0].trim().toLowerCase(Locale.ROOT).replaceAll("\\s+","_");if(!currency){values[7]=values[7].trim().toLowerCase(Locale.ROOT);if(values[0].isEmpty())values[0]=parent.uniqueOfferId(values[1]);if(values[8].equals("once"))values[9]="1";}
   if(currency){var c=new EconomyConfig.Currency(values[0],values[1],values[2],values[3],Long.parseLong(values[4]));EconomyConfig.validate(c);send("wtshop admin currency "+GSON.toJson(c));}
   else {var o=new ShopCommands.Offer(values[0],values[1],Integer.parseInt(values[2]),values[3],Long.parseLong(values[4]),Long.parseLong(values[5]),values[6],values[7],values[8],Integer.parseInt(values[9]));EconomyConfig.validate(o);send("wtshop admin offer "+GSON.toJson(o));}
  }catch(RuntimeException e){status="Invalid fields: "+e.getMessage();}}
