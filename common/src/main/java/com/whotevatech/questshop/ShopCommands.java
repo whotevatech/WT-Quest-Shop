@@ -93,6 +93,12 @@ public final class ShopCommands {
   var definition=EconomyConfig.currencies(dir).stream().filter(c->c.id().equals(currency)).findFirst().orElseThrow(()->new IllegalArgumentException("Unknown currency: "+currency));
   if(!l.snapshot().containsKey(k)){TradeJournal.requireClear(dir);l.restore(k,definition.startingBalance());save(dir.resolve("balances.json"),l);}
  }
+ /** Trusted server-side integration entry point; never exposed as a client packet. */
+ public static boolean grantQuestReward(ServerPlayer player,String currency,long amount){
+  if(amount<1||amount>Ledger.MAX||!valid(currency))return false;
+  var source=player.createCommandSourceStack();
+  return run(source,()->adjust(source,player,currency,amount))==1;
+ }
  private static int adjust(CommandSourceStack s,ServerPlayer p,String cur,long delta)throws Exception{
   Path dir=folder(s);TradeJournal.requireClear(dir);Ledger l=load(dir.resolve("balances.json"));initialize(dir,l,p,cur);
   if(!l.change(key(p,cur),delta))return fail(s,"Insufficient funds or balance limit");
