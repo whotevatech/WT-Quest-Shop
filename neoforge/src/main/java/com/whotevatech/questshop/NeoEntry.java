@@ -24,7 +24,7 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
   });
  }
  private void registerPayload(RegisterPayloadHandlersEvent event){
-  event.registrar("2").playToClient(ShopPayload.TYPE,ShopPayload.CODEC,(payload,ctx)->{ctx.enqueueWork(()->ShopNetwork.receive.accept(payload));});
+  event.registrar("3").playToClient(ShopPayload.TYPE,ShopPayload.CODEC,(payload,ctx)->{ctx.enqueueWork(()->ShopNetwork.receive.accept(payload));});
  }
  private void login(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent e){if(e.getEntity() instanceof net.minecraft.server.level.ServerPlayer p)ShopCommands.syncCurrencyPresentation(p);}
  private void commands(RegisterCommandsEvent e){ShopCommands.register(e.getDispatcher());}
