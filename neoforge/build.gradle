@@ -1,11 +1,16 @@
-plugins { id 'java'; id 'net.neoforged.moddev' version '2.0.116' }
+plugins { id 'dev.architectury.loom' version '1.17.495' }
 base { archivesName = 'wtquestshop-neoforge-1.21.1' }
-neoForge { version = '21.1.172'; runs { client { client() }; server { server() } }; mods { wtquestshop { sourceSet sourceSets.main } } }
+repositories { maven { url = 'https://maven.neoforged.net/releases/' } }
+dependencies {
+ minecraft 'com.mojang:minecraft:1.21.1'
+ mappings loom.officialMojangMappings()
+ neoForge 'net.neoforged:neoforge:21.1.265'
+}
 
 // Optional native FTB integration, compiled against the verified 1.21.1 API.
 dependencies {
- compileOnly("dev.ftb.mods:ftb-quests-neoforge:2101.1.41") { transitive = false }
- compileOnly("dev.ftb.mods:ftb-library-neoforge:2101.1.41") { transitive = false }
- compileOnly("dev.ftb.mods:ftb-teams-neoforge:2101.1.9") { transitive = false }
- compileOnly("dev.architectury:architectury-neoforge:13.0.11") { transitive = false }
+ modCompileOnly("dev.ftb.mods:ftb-quests-neoforge:2101.1.41") { transitive = false }
+ modCompileOnly("dev.ftb.mods:ftb-library-neoforge:2101.1.41") { transitive = false }
+ modCompileOnly("dev.ftb.mods:ftb-teams-neoforge:2101.1.9") { transitive = false }
+ modCompileOnly("dev.architectury:architectury-neoforge:13.0.11") { transitive = false }
 }
