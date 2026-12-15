@@ -138,12 +138,20 @@ public final class ShopCommands {
   EconomyConfig.Currency c=GSON.fromJson(data,EconomyConfig.Currency.class);EconomyConfig.validate(c);
   var all=EconomyConfig.currencies(dir);all.removeIf(a->a.id().equals(c.id()));all.add(c);
   if(all.size()>64)return fail(s,"Currency limit reached");
-  EconomyConfig.write(dir.resolve("currencies.json"),all);say(s,"Currency saved");if(s.getEntity() instanceof ServerPlayer)snapshot(s,true,"Currency saved");return 1;
+  EconomyConfig.write(dir.resolve("currencies.json"),all);say(s,"Currency saved");for(ServerPlayer player:s.getServer().getPlayerList().getPlayers())syncCurrencyPresentation(player);if(s.getEntity() instanceof ServerPlayer)snapshot(s,true,"Currency saved");return 1;
  }
  private static int transact(CommandSourceStack s,String id,boolean buy){
   int result=run(s,()->trade(s,id,buy));
   run(s,()->snapshot(s,false,result==1?(buy?"Purchase complete":"Sale complete"):"Trade failed - see chat")?1:0);
   return result;
+ }
+ public static void syncCurrencyPresentation(ServerPlayer player){
+  if(!ShopNetwork.available.test(player))return;
+  try{
+   var currencies=EconomyConfig.currencies(folder(player.createCommandSourceStack()));
+   String json=GSON.toJson(new ShopView(List.of(),Map.of(),"currency_metadata",false,false,currencies,Map.of()));
+   ShopNetwork.send.accept(player,new ShopPayload(json));
+  }catch(Exception e){System.err.println("WT Quest Shop: currency sync failed: "+e.getMessage());}
  }
  private static int open(CommandSourceStack s,boolean open) throws Exception {
   if(!snapshot(s,open,"")) return open?list(s):0;
@@ -191,7 +199,7 @@ public final class ShopCommands {
    throw new IllegalStateException("Trade outcome uncertain; economy paused for administrator review",e);
   }
   try{Files.writeString(dir.resolve("transactions.log"),now+" "+p.getUUID()+" "+(buy?"BUY":"SELL")+" "+o.id()+" "+o.count()+" "+price+" "+o.currency()+"\n",StandardOpenOption.CREATE,StandardOpenOption.APPEND);}catch(Exception e){System.err.println("WT Quest Shop: audit log write failed: "+e.getMessage());}
-  say(s,(buy?"Purchased ":"Sold ")+o.count+" x "+o.item+" | Balance: "+l.balance(k)+" "+o.currency);return 1;
+  say(s,(buy?"Purchased ":"Sold ")+o.count+" x "+o.item+" | Balance: "+l.balance(k)+" "+EconomyConfig.currency(dir,o.currency()).name());return 1;
  }
  private static void restore(ServerPlayer p,List<ItemStack> old){for(int i=0;i<old.size();i++)p.getInventory().setItem(i,old.get(i));p.getInventory().setChanged();p.containerMenu.broadcastChanges();}
 }
