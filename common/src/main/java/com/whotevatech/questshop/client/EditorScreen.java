@@ -43,6 +43,7 @@ public final class EditorScreen extends Screen {
   button(x+w-75,bottom,67,"Save",this::save);
   if(currency)button(x+80,bottom,75,"Colours",()->minecraft.setScreen(new ChoiceScreen(this,3,List.of("#FFD27A","#55FF55","#55FFFF","#FF5555","#FF55FF","#AAAAFF","#FFFFFF","#FFAA00"))));
   if(!currency&&original!=null)button(x+80,bottom,75,"Delete",()->{if(!confirmDelete){confirmDelete=true;status="Press Delete again to confirm";}else send("wtshop admin delete "+original);});
+  if(!currency&&original!=null)button(x+238,bottom,65,"Advanced",()->minecraft.setScreen(new ShopOptionsScreen(parent,original,values[6],true)));
   button(x+160,bottom,75,"Pick item",()->minecraft.setScreen(new ItemPickerScreen(this,currency?2:1)));
  }
  void picked(int index,String id){values[index]=id;if(!currency&&index==1&&original==null)values[0]=parent.uniqueOfferId(id);minecraft.setScreen(this);}
