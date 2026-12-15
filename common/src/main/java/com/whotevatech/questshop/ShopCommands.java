@@ -36,7 +36,7 @@ public final class ShopCommands {
   root.then(literal("refresh").executes(c->run(c.getSource(),()->open(c.getSource(),false))));
   root.then(literal("balance").executes(c->run(c.getSource(),()->allBalances(c.getSource()))).then(argument("currency",StringArgumentType.word()).suggests(ShopCommands::suggestCurrencies).executes(c->run(c.getSource(),()->{
    var s=c.getSource(); var p=s.getPlayerOrException(); String cur=StringArgumentType.getString(c,"currency");
-   Path dir=folder(s);TradeJournal.requireClear(dir);Ledger l=load(dir.resolve("balances.json"));initialize(dir,l,p,cur);say(s,EconomyConfig.currency(dir,cur).name()+": "+l.balance(key(p,cur))); return 1;
+   Path dir=folder(s);Ledger l=load(dir.resolve("balances.json"));initialize(dir,l,p,cur);say(s,EconomyConfig.currency(dir,cur).name()+": "+l.balance(key(p,cur))); return 1;
   }))));
   root.then(literal("buy").then(argument("offer",StringArgumentType.word()).suggests(ShopCommands::suggestOffers).executes(c->transact(c.getSource(),StringArgumentType.getString(c,"offer"),true))));
   root.then(literal("sell").then(argument("offer",StringArgumentType.word()).suggests(ShopCommands::suggestOffers).executes(c->transact(c.getSource(),StringArgumentType.getString(c,"offer"),false))));
@@ -94,7 +94,7 @@ public final class ShopCommands {
   if(!l.snapshot().containsKey(k)){TradeJournal.requireClear(dir);l.restore(k,definition.startingBalance());save(dir.resolve("balances.json"),l);}
  }
  private static int adjust(CommandSourceStack s,ServerPlayer p,String cur,long delta)throws Exception{
-  Path dir=folder(s);Ledger l=load(dir.resolve("balances.json"));initialize(dir,l,p,cur);
+  Path dir=folder(s);TradeJournal.requireClear(dir);Ledger l=load(dir.resolve("balances.json"));initialize(dir,l,p,cur);
   if(!l.change(key(p,cur),delta))return fail(s,"Insufficient funds or balance limit");
   save(dir.resolve("balances.json"),l);say(s,"Balance updated");return 1;
  }
