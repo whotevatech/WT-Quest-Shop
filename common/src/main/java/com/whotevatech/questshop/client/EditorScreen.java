@@ -45,5 +45,6 @@ public final class EditorScreen extends Screen {
  private void send(String cmd){if(cmd.length()>256){status="Entry too long; shorten fields";return;}if(minecraft.getConnection()!=null){minecraft.setScreen(parent);parent.submit(cmd);}}
  @Override public void render(GuiGraphics g,int mx,int my,float dt){g.fill(0,0,width,height,0xA0101114);g.fill(x,y,x+w,y+25+labels.length*step+40,0xFF24272D);g.renderOutline(x,y,w,25+labels.length*step+40,0xFF50565F);g.drawString(font,title,x+8,y+7,0xFFFFD27A,false);for(int i=0;i<labels.length;i++)g.drawString(font,labels[i],x+8,y+28+i*step,0xFFECEFF1,false);super.render(g,mx,my,dt);g.drawString(font,font.plainSubstrByWidth(status,w-16),x+8,y+48+labels.length*step,0xFFFF8888,false);}
  @Override public void onClose(){minecraft.setScreen(parent);}
+ @Override public void renderBackground(GuiGraphics g,int mx,int my,float dt){}
  @Override public boolean isPauseScreen(){return false;}
 }
