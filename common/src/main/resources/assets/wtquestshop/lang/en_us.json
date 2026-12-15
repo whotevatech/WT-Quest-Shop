@@ -1,1 +1,6 @@
-{"sidebar_button.wtquestshop.shop":"WT Quest Shop"}
+{
+  "sidebar_button.wtquestshop.shop": "WT Quest Shop",
+  "ftbquests.reward.wtquestshop.currency": "WT Currency",
+  "wtquestshop.reward.currency": "Currency ID",
+  "wtquestshop.reward.amount": "Amount"
+}
