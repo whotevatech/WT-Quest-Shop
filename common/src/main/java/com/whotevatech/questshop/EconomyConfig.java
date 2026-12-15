@@ -27,7 +27,7 @@ public final class EconomyConfig {
   if(o.count()<1||o.count()>64)throw new IllegalArgumentException("Quantity must be 1-64");
   if(o.buy()<0||o.sell()<0||o.buy()>Ledger.MAX||o.sell()>Ledger.MAX)throw new IllegalArgumentException("Price out of range");
   if(o.buy()>0&&o.sell()>o.buy())throw new IllegalArgumentException("Sell price exceeds buy price");
-  if(o.unlock()!=null&&!o.unlock().isEmpty()&&!id(o.unlock()))throw new IllegalArgumentException("Invalid unlock key");
+  if(!QuestEconomy.validRequirement(o.unlock()))throw new IllegalArgumentException("Use an unlock key or quest:<hex ID>");
   if(!Set.of("unlimited","once","daily","weekly").contains(o.mode()))throw new IllegalArgumentException("Select a valid purchase limit");
   if(!o.mode().equals("unlimited")&&(o.limitCount()<1||o.limitCount()>1000000))throw new IllegalArgumentException("Limit count must be 1-1000000");
  }
