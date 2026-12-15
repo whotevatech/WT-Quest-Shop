@@ -49,6 +49,15 @@ with (root / "smoke-console.log").open("w", encoding="utf-8") as log:
         assert template["schema"] == 1
         assert len(template["offers"]) == 3
         assert [c["id"] for c in template["currencies"]] == ["coins"]
+        send("wtshop admin recovery_status")
+        expect(lambda l: "No pending trade" in l, 30)
+        marker = root / "smoke-world/wtquestshop/pending-trade.json"
+        marker.write_text('{"test":true}')
+        send("wtshop admin recovery_status")
+        expect(lambda l: "Economy paused:" in l, 30)
+        marker.unlink()
+        send("wtshop admin recovery_status")
+        expect(lambda l: "No pending trade" in l, 30)
         send("list")
         expect(lambda l: "players online" in l or ("There are" in l and "players" in l), 30)
         send("stop")
