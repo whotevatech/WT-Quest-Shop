@@ -21,6 +21,7 @@ public final class NativeCurrencyTask extends Task {
  public static void register(){
   submission=TaskTypes.register(ResourceLocation.fromNamespaceAndPath("wtquestshop","currency_submission"),(id,q)->new NativeCurrencyTask(id,q,true),()->Icon.getIcon("minecraft:item/gold_ingot"));
   balance=TaskTypes.register(ResourceLocation.fromNamespaceAndPath("wtquestshop","currency_balance"),(id,q)->new NativeCurrencyTask(id,q,false),()->Icon.getIcon("minecraft:item/gold_nugget"));
+  QuestRequirements.installTeam(p->{var file=ServerQuestFile.INSTANCE;return file==null?null:file.getTeamData(p).map(TeamData::getTeamId).orElse(null);});
   QuestRequirements.install((p,id)->{
    ServerQuestFile file=ServerQuestFile.INSTANCE;
    if(file==null)return false;
