@@ -1,6 +1,6 @@
 subprojects {
     group = 'com.whotevatech'
-    version = '0.2.0-alpha'
+    version = '0.3.0-alpha.1'
     repositories { mavenCentral(); maven { url = 'https://maven.fabricmc.net/' } }
     plugins.withId('java') {
         java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
