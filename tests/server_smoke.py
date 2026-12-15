@@ -1,5 +1,5 @@
 """Run an installed dedicated server, check readiness and command registration."""
-import os, pathlib, queue, subprocess, sys, threading, time
+import json, pathlib, queue, subprocess, sys, threading, time
 
 root = pathlib.Path(sys.argv[1]).resolve()
 command = sys.argv[2:]
@@ -41,13 +41,21 @@ with (root / "smoke-console.log").open("w", encoding="utf-8") as log:
         expect(lambda l: "Done (" in l and 'For help' in l, 600)
         send("help wtshop")
         expect(lambda l: "/wtshop" in l and "Unknown" not in l and "Incorrect" not in l, 30)
+        send("wtshop admin export")
+        expect(lambda l: "Exported config/wtquestshop/template.json" in l, 30)
+        send("wtshop admin validate_template")
+        expect(lambda l: "Valid template: 3 offers, 1 currencies" in l, 30)
+        template = json.loads((root / "config/wtquestshop/template.json").read_text())
+        assert template["schema"] == 1
+        assert len(template["offers"]) == 3
+        assert [c["id"] for c in template["currencies"]] == ["coins"]
         send("list")
         expect(lambda l: "players online" in l or ("There are" in l and "players" in l), 30)
         send("stop")
         if p.wait(timeout=120) != 0:
             raise RuntimeError("Server exited with nonzero status")
         t.join(timeout=5)
-        print("PASS: dedicated server startup, WT Quest Shop command registration, player list, clean shutdown.")
+        print("PASS: dedicated server startup, WT Quest Shop command registration, template export and validation, player list, clean shutdown.")
     finally:
         if p.poll() is None:
             try:
