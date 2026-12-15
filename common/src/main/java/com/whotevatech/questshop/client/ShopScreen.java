@@ -54,11 +54,11 @@ public final class ShopScreen extends Screen {
  private void action(String cmd){if(minecraft!=null&&minecraft.getConnection()!=null){pending="Waiting for server...";minecraft.getConnection().sendCommand(cmd);}}
  private void rebuild(){clearWidgets();init();}
  private List<ShopCommands.Offer> filter(){
-  String q=query.toLowerCase(Locale.ROOT);
-  var stream=view.offers().stream().filter(o->(category.isEmpty()||category.equals(o.category())) && (editing||(buying?o.buy()>0:o.sell()>0)) && (q.isEmpty()||o.item().toLowerCase(Locale.ROOT).contains(q)||stack(o).getHoverName().getString().toLowerCase(Locale.ROOT).contains(q)||o.id().contains(q)||settings().category(o.category()).name().toLowerCase(Locale.ROOT).contains(q)||currencyName(o.currency()).toLowerCase(Locale.ROOT).contains(q))).filter(o->editing||!availableOnly||(!blocked(o)&&(!buying||affordable(o))));
-  if(sort==1)stream=stream.sorted(Comparator.comparing(o->stack(o).getHoverName().getString(),String.CASE_INSENSITIVE_ORDER));
-  if(sort==2)stream=stream.sorted(Comparator.comparing((ShopCommands.Offer o)->o.currency()).thenComparingLong(o->buying?o.buy():o.sell()));
-  return stream.toList();
+  return view.offers().stream()
+   .filter(o->category.isEmpty()||category.equals(o.category()))
+   .filter(o->ShopSearch.visible(editing,buying?o.buy()>0:o.sell()>0,availableOnly,!blocked(o)&&(!buying||affordable(o))))
+   .filter(o->ShopSearch.matches(query,o.id(),o.item(),stack(o).getHoverName().getString(),settings().category(o.category()).name(),currencyName(o.currency())))
+   .sorted(ShopSearch.order(sort,o->stack(o).getHoverName().getString(),ShopCommands.Offer::currency,o->buying?o.buy():o.sell())).toList();
  }
  private ItemStack stack(ShopCommands.Offer o){ResourceLocation id=ResourceLocation.tryParse(o.item());return id!=null&&BuiltInRegistries.ITEM.containsKey(id)?new ItemStack(BuiltInRegistries.ITEM.get(id),o.count()):ItemStack.EMPTY;}
  private Button button(int x,int y,int bw,int bh,String label,Runnable action){return addRenderableWidget(Button.builder(text(label),b->action.run()).bounds(x,y,bw,bh).build());}
