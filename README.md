@@ -1,7 +1,7 @@
 # WT Quest Shop
 A configurable virtual economy and item shop for Minecraft 1.21.1, Java 21, NeoForge and Fabric.
 
-**Development preview — not production-ready.** Both loader builds passed CI through build #36; NeoForge single-player features have been manually tested. Dedicated-server smoke checks have been added but must pass. Fabric gameplay, multiplayer permissions and crash consistency still require verification.
+**Development preview — not production-ready.** Both loader builds and dedicated-server smoke tests passed CI in build #45; NeoForge single-player features have been manually tested. The new recovery changes still need verification. Fabric gameplay, multiplayer permissions and crash consistency still require verification.
 
 ## Installation
 Install the matching loader JAR on both client and server. Fabric also requires Fabric API. FTB Quests and FTB Library are optional for the sidebar shortcut and command-reward integration. Use matching versions on all clients. Test in a disposable world and back up your world before upgrading.
@@ -28,7 +28,10 @@ Configure the shop in-game, run `/wtshop admin export`, then distribute `config/
 ## Storage and limitations
 World data is in `<world>/wtquestshop/`: shop.json, currencies.json, balances.json and transactions.log. Back up the entire world, including player data, while the server is stopped. Configurations have at most 256 offers and 64 currencies. Only ordinary item stacks with default components can be sold. Missing configured items or currencies need correction before use.
 
-Ledger updates are atomically replaced on supported filesystems, but Minecraft player inventory saves and ledger saves are separate operations. An abrupt crash can leave them inconsistent. Do not deploy on a valuable production economy until crash recovery and multiplayer tests are complete.
+Trades preflight inventory space/items, write a pending-trade marker before mutating inventory or balances, and request a synchronous Minecraft save before removing the marker. If the marker survives an interruption, further trades and balance changes are blocked. This is a conservative recovery aid, not an atomic inventory/ledger transaction; Minecraft save failures, power loss, or filesystem failures can still cause inconsistencies. Synchronous world saves may also cause noticeable lag. Do not deploy on a valuable production economy until crash recovery, performance and multiplayer tests are complete.
+
+### Interrupted trade recovery
+Run `/wtshop admin recovery_status` (permission level 2). If paused, stop the server, back up the entire world and inspect `<world>/wtquestshop/pending-trade.json`. The marker records the affected UUID, offer, item, currency, expected before/after balances, item counts and purchase counter. Compare saved player data and ledger against those values. Counts are evidence, not proof: other player actions or mods may have changed inventory. Prefer restoring a verified consistent full-world backup if uncertain. Only after reconciling the world and ledger offline, archive the marker outside the world folder and restart. Never delete the marker merely to bypass the pause. No automatic repair is attempted.
 
 ## Build
 Use JDK 21 and Gradle 8.13: `gradle :fabric:build :neoforge:build`. CI builds both loaders, runs ledger/progression tests and attempts dedicated-server startup using packaged JARs. Download the matching loader artifact from GitHub Actions. A successful startup test is not a multiplayer gameplay test.
