@@ -41,6 +41,25 @@ public class PurchaseRulesTest {
   assert !PurchaseRules.noProfitableCycle(List.of(new PurchaseRules.Edge("a","b",1,2),new PurchaseRules.Edge("b","c",1,2),new PurchaseRules.Edge("c","a",3,1)));
   assert PurchaseRules.noProfitableCycle(List.of(new PurchaseRules.Edge("a","b",1,Ledger.MAX)));
   Ledger restored=new Ledger();l.snapshot().forEach(restored::restore);assert PurchaseRules.restriction(restored,scope,"offer","daily",2,rule,now).contains("limit");
+  // Simulate two teammates buying the final unit, a failed second wallet, and restart.
+  Ledger shared=new Ledger();shared.restore("a:coins",100);shared.restore("a:tokens",1);shared.restore("b:coins",100);shared.restore("b:tokens",5);
+  var once=new PurchaseRules.Rule("team",60,Map.of("tokens",2L),"");
+  String teamA=PurchaseRules.owner(once,a,team),teamB=PurchaseRules.owner(once,b,team);
+  assert !PurchaseRules.purchase(shared,teamA,"last","once",1,once,now,Map.of("a:coins",-10L,"a:tokens",-2L));
+  assert shared.balance("a:coins")==100&&shared.balance(Progression.purchaseKey(teamA,"last","once",now))==0&&shared.balance(PurchaseRules.cooldownKey(teamA,"last"))==0;
+  assert PurchaseRules.purchase(shared,teamB,"last","once",1,once,now,Map.of("b:coins",-10L,"b:tokens",-2L));
+  assert shared.balance("b:coins")==90&&shared.balance("b:tokens")==3;
+  assert !PurchaseRules.purchase(shared,teamA,"last","once",1,once,now.plusSeconds(120),Map.of("a:coins",-10L,"a:tokens",-1L));
+  Ledger restart=new Ledger();shared.snapshot().forEach(restart::restore);
+  assert !PurchaseRules.purchase(restart,teamB,"last","once",1,once,now.plusSeconds(120),Map.of("b:coins",-10L,"b:tokens",-2L));
+  String otherTeam=PurchaseRules.owner(once,a,UUID.randomUUID());
+  assert PurchaseRules.purchase(restart,otherTeam,"last","once",1,once,now,Map.of("a:coins",-10L,"a:tokens",-1L));
+  // FTB reset does not erase a paid submission receipt or a shop purchase counter.
+  String receipt=QuestEconomy.receipt(team,101L);
+  assert QuestEconomy.submit(restart,"b:coins",receipt,5);
+  assert !QuestEconomy.submit(restart,"b:coins",receipt,5);
+  assert restart.balance("b:coins")==85;
+  assert PurchaseRules.restriction(restart,teamB,"last","once",1,once,now.plusSeconds(120)).contains("limit");
   System.out.println("Purchase rules tests passed");
  }
 }
