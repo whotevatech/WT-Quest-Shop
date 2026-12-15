@@ -1,6 +1,6 @@
 subprojects {
     group = 'com.whotevatech'
-    version = '0.3.0-alpha.1'
+    version = '0.4.0-alpha.1'
     repositories { mavenCentral(); maven { url = 'https://maven.ftb.dev/releases' }; maven { url = 'https://maven.architectury.dev/' }; maven { url = 'https://maven.fabricmc.net/' } }
     plugins.withId('java') {
         java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
