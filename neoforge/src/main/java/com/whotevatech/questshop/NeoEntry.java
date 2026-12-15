@@ -11,9 +11,16 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
  public NeoEntry(IEventBus bus){
   if(FMLEnvironment.dist==Dist.CLIENT)NeoClient.init();
   bus.addListener(this::registerPayload);
+  bus.addListener(this::commonSetup);
   ShopNetwork.available=p->true;
   ShopNetwork.send=PacketDistributor::sendToPlayer;
   NeoForge.EVENT_BUS.addListener(this::commands);
+ }
+ private void commonSetup(net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent event){
+  event.enqueueWork(()->{
+   var ftb=net.neoforged.fml.ModList.get().getModContainerById("ftbquests");
+   if(ftb.isPresent()&&ftb.get().getModInfo().getVersion().toString().equals("2101.1.41"))com.whotevatech.questshop.ftb.NativeCurrencyReward.register();
+  });
  }
  private void registerPayload(RegisterPayloadHandlersEvent event){
   event.registrar("2").playToClient(ShopPayload.TYPE,ShopPayload.CODEC,(payload,ctx)->{ctx.enqueueWork(()->ShopNetwork.receive.accept(payload));});
