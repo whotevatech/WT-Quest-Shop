@@ -43,12 +43,12 @@ public final class NativeCurrencyTask extends Task {
   config.addString("currency",currency,v->{if(v.matches("[a-z0-9_]{1,48}"))currency=v;},"coins").setNameKey("wtquestshop.reward.currency");
   config.addLong("amount",amount,v->amount=v,100,1,Ledger.MAX).setNameKey("wtquestshop.reward.amount");
  }
- @Override public Component getAltTitle(){return Component.literal((spend?"Submit ":"Hold ")+amount+" "+CurrencyPresentation.name(currency));}
+ @Override public Component getAltTitle(){return Component.literal((spend?"Submit ":"Hold ")+amount+" "+CurrencyPresentation.name(currency)).withStyle(st->st.withColor(CurrencyPresentation.color(currency)));}
  @Override public net.minecraft.network.chat.MutableComponent getButtonText(){return Component.literal(Long.toString(amount));}
  @Override public Icon getAltIcon(){return CurrencyPresentation.definition(currency).map(c->dev.ftb.mods.ftblibrary.icon.ItemIcon.getItemIcon(new ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(ResourceLocation.parse(c.icon()))))).orElseGet(()->getType().getIconSupplier());}
  @Override public void submitTask(TeamData data,ServerPlayer player,ItemStack crafted){
   ServerQuestFile file=ServerQuestFile.INSTANCE;
-  if(file==null||data.getFile()!=file||file.getTeamData(player).orElse(null)!=data||data.isLocked()||data.getProgress(this)>=getMaxProgress()||data.isCompleted(this)||!data.canStartTasks(getQuest(),false)||!checkTaskSequence(data))return;
+  if(file==null||!isValid()||file.getTask(getId())!=this||data.getFile()!=file||file.getTeamData(player).orElse(null)!=data||data.isLocked()||data.getProgress(this)>=getMaxProgress()||data.isCompleted(this)||!data.canStartTasks(getQuest(),false)||!checkTaskSequence(data))return;
   if(amount<1||amount>Ledger.MAX)return;
   if(spend&&getQuest().canBeRepeated()){
    player.sendSystemMessage(Component.literal("WT Quest Shop: currency submission is not supported for repeatable quests"));return;
