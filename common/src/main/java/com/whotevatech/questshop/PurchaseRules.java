@@ -35,6 +35,20 @@ public final class PurchaseRules {
   for(var e:rule.costs().entrySet()){long combined=Math.addExact(out.getOrDefault(e.getKey(),0L),e.getValue());if(combined>Ledger.MAX)throw new IllegalArgumentException("Combined price exceeds balance limit");out.put(e.getKey(),combined);}
   return out;
  }
+ /** Called on the server thread after inventory preflight; all wallets and counters commit together. */
+ public static boolean purchase(Ledger ledger,String owner,String offer,String mode,int max,Rule rule,Instant now,Map<String,Long> walletDebits){
+  if(!restriction(ledger,owner,offer,mode,max,rule,now).isEmpty()||walletDebits.isEmpty())return false;
+  Map<String,Long> changes=new HashMap<>();
+  for(var e:walletDebits.entrySet()){if(e.getValue()>=0||e.getValue() < -Ledger.MAX)return false;changes.put(e.getKey(),e.getValue());}
+  if(!Progression.period(mode,now).isEmpty()){
+   String key=Progression.purchaseKey(owner,offer,mode,now);if(changes.putIfAbsent(key,1L)!=null)return false;
+  }
+  if(rule.cooldown()>0){
+   String key=cooldownKey(owner,offer);long last=ledger.balance(key),time=now.getEpochSecond();
+   if(time<0||time>Ledger.MAX||changes.putIfAbsent(key,time-last)!=null)return false;
+  }
+  return ledger.changeAll(changes);
+ }
  public record Edge(String from,String to,long debit,long credit){}
  private record Ratio(java.math.BigInteger n,java.math.BigInteger d){
   Ratio multiply(Edge e){return new Ratio(n.multiply(java.math.BigInteger.valueOf(e.credit())),d.multiply(java.math.BigInteger.valueOf(e.debit())));}
