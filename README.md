@@ -20,7 +20,7 @@ Players: `/wtshop`, `/wtshop chat`, `/wtshop refresh`, `/wtshop balance [currenc
 Operators (permission level 2): `/wtshop grant <player> <currency> <amount>`, `/wtshop charge <player> <currency> <amount>`, `/wtshop unlock <player> <key>`, `/wtshop lock <player> <key>`, `/wtshop admin export`, `/wtshop admin validate_template`. Edit offers and currencies via the in-game Edit mode. IDs use lowercase letters, digits and underscores.
 
 ## FTB Quests
-Add a Command Reward such as `wtshop grant @s coins 100` or `wtshop unlock @s phase1`, with permission level 2. Verify execution as the claiming player, including non-operators, before deploying. Native reward/task types are not yet implemented.
+Add a Command Reward such as `wtshop grant @s coins 100` or `wtshop unlock @s phase1`, with permission level 2. Verify execution as the claiming player, including non-operators, before deploying. Experimental native WT Currency reward is registered only with FTB Quests 2101.1.41 (both client and server must match). Select WT Currency in the reward editor, set the currency ID and amount, and test claiming as a non-operator. Earlier FTB versions retain command integration only. Native reward compilation, registration and gameplay must be verified before release; native tasks are not implemented. FTB claim tracking and ledger persistence are separate and crash consistency is not guaranteed.
 
 ## Shop templates
 Configure the shop in-game, run `/wtshop admin export`, then distribute `config/wtquestshop/template.json` with your pack. Validate it with `/wtshop admin validate_template`. It seeds a new, unconfigured world; existing configurations are not overwritten. Player balances, unlock history and transactions are excluded.
@@ -37,4 +37,4 @@ Run `/wtshop admin recovery_status` (permission level 2). If paused, stop the se
 Use JDK 21 and Gradle 8.13: `gradle :fabric:build :neoforge:build`. CI builds both loaders, runs ledger/progression tests and attempts dedicated-server startup using packaged JARs. Download the matching loader artifact from GitHub Actions. A successful startup test is not a multiplayer gameplay test.
 
 ## Roadmap
-Native FTB rewards and tasks, direct quest requirements, shared team wallets, physical currencies and expanded transaction recovery.
+Native FTB reward testing and tasks, direct quest requirements, shared team wallets, physical currencies and expanded transaction recovery.
