@@ -124,7 +124,7 @@ public final class ShopCommands {
   save(dir.resolve("balances.json"),l);say(s,"Balance updated");return 1;
  }
  private static int editOffer(CommandSourceStack s,String data)throws Exception{
-  if(data.length()>2048)return fail(s,"Offer too large");Path dir=folder(s);
+  if(data.length()>2048)return fail(s,"Offer too large");Path dir=folder(s);TradeJournal.requireClear(dir);
   Offer o=GSON.fromJson(data,Offer.class);EconomyConfig.validate(o);
   if(EconomyConfig.currencies(dir).stream().noneMatch(c->c.id().equals(o.currency())))return fail(s,"Create the currency first");
   List<Offer> all=new ArrayList<>(List.of(offers(dir)));all.removeIf(a->a.id().equals(o.id()));all.add(o);
@@ -133,12 +133,12 @@ public final class ShopCommands {
   EconomyConfig.write(dir.resolve("shop.json"),all);say(s,"Offer saved");if(s.getEntity() instanceof ServerPlayer)snapshot(s,true,"Offer saved");return 1;
  }
  private static int deleteOffer(CommandSourceStack s,String id)throws Exception{
-  Path dir=folder(s);List<Offer> all=new ArrayList<>(List.of(offers(dir)));
+  Path dir=folder(s);TradeJournal.requireClear(dir);List<Offer> all=new ArrayList<>(List.of(offers(dir)));
   if(!all.removeIf(a->a.id().equals(id)))return fail(s,"Unknown offer");
   EconomyConfig.write(dir.resolve("shop.json"),all);say(s,"Offer deleted");if(s.getEntity() instanceof ServerPlayer)snapshot(s,true,"Offer deleted");return 1;
  }
  private static int editCurrency(CommandSourceStack s,String data)throws Exception{
-  if(data.length()>1024)return fail(s,"Currency too large");Path dir=folder(s);
+  if(data.length()>1024)return fail(s,"Currency too large");Path dir=folder(s);TradeJournal.requireClear(dir);
   EconomyConfig.Currency c=GSON.fromJson(data,EconomyConfig.Currency.class);EconomyConfig.validate(c);
   var all=EconomyConfig.currencies(dir);all.removeIf(a->a.id().equals(c.id()));all.add(c);
   if(all.size()>64)return fail(s,"Currency limit reached");
@@ -189,8 +189,6 @@ public final class ShopCommands {
   Map<String,Long> costs=buy?PurchaseRules.costs(o.currency(),price,rule):Map.of(o.currency(),price);
   Map<String,Long> deltas=new TreeMap<>(),beforeBalances=new TreeMap<>(),afterBalances=new TreeMap<>();
   for(var e:costs.entrySet()){initialize(dir,l,p,e.getKey());String wallet=key(p,e.getKey());beforeBalances.put(e.getKey(),l.balance(wallet));deltas.put(wallet,buy?-e.getValue():e.getValue());}
-  if(!l.changeAll(deltas))return fail(s,"Insufficient funds or balance limit");
-  for(String currency:costs.keySet())afterBalances.put(currency,l.balance(key(p,currency)));
   long balanceBefore=beforeBalances.get(o.currency());
   List<ItemStack> after=new ArrayList<>();for(int i=0;i<36;i++)after.add(inv.getItem(i).copy());
   int remaining=o.count;ItemStack sample=new ItemStack(item);
@@ -201,10 +199,12 @@ public final class ShopCommands {
   String owner=PurchaseRules.owner(rule,p.getUUID(),QuestRequirements.team(p));
   String counter=!buy||Progression.period(o.mode(),now).isEmpty()?"":Progression.purchaseKey(owner,o.id(),o.mode(),now);
   long counterBefore=counter.isEmpty()?0:l.balance(counter);
-  if(buy&&!counter.isEmpty()&&!l.change(counter,1))return fail(s,"Purchase counter limit");
-  if(buy&&rule.cooldown()>0)l.restore(PurchaseRules.cooldownKey(owner,o.id()),now.getEpochSecond());
+  String cooldown=buy&&rule.cooldown()>0?PurchaseRules.cooldownKey(owner,o.id()):"";
+  long cooldownBefore=cooldown.isEmpty()?0:l.balance(cooldown);
+  if(buy?!PurchaseRules.purchase(l,owner,o.id(),o.mode(),o.limitCount(),rule,now,deltas):!l.changeAll(deltas))return fail(s,"Insufficient funds, limit or cooldown");
+  for(String currency:costs.keySet())afterBalances.put(currency,l.balance(key(p,currency)));
   Map<String,Object> evidence=new LinkedHashMap<>();
-  evidence.put("schema",2);evidence.put("transactionId",UUID.randomUUID().toString());evidence.put("costs",costs);evidence.put("balancesBefore",beforeBalances);evidence.put("balancesAfter",afterBalances);evidence.put("scope",owner);evidence.put("reward",buy?rule.command():"");evidence.put("timestamp",now.toString());evidence.put("player",p.getUUID().toString());evidence.put("offer",o.id());evidence.put("direction",buy?"BUY":"SELL");evidence.put("item",o.item());evidence.put("quantity",o.count());evidence.put("currency",o.currency());evidence.put("balanceBefore",balanceBefore);evidence.put("balanceAfter",l.balance(k));evidence.put("matchingItemsBefore",itemsBefore);evidence.put("matchingItemsAfter",itemsBefore+(buy?o.count():-o.count()));evidence.put("counterKey",counter);evidence.put("counterBefore",counterBefore);evidence.put("counterAfter",counter.isEmpty()?0:l.balance(counter));
+  evidence.put("schema",2);evidence.put("transactionId",UUID.randomUUID().toString());evidence.put("costs",costs);evidence.put("balancesBefore",beforeBalances);evidence.put("balancesAfter",afterBalances);evidence.put("scope",owner);evidence.put("reward",buy?rule.command():"");evidence.put("timestamp",now.toString());evidence.put("player",p.getUUID().toString());evidence.put("offer",o.id());evidence.put("direction",buy?"BUY":"SELL");evidence.put("item",o.item());evidence.put("quantity",o.count());evidence.put("currency",o.currency());evidence.put("balanceBefore",balanceBefore);evidence.put("balanceAfter",l.balance(k));evidence.put("matchingItemsBefore",itemsBefore);evidence.put("matchingItemsAfter",itemsBefore+(buy?o.count():-o.count()));evidence.put("counterKey",counter);evidence.put("counterBefore",counterBefore);evidence.put("cooldownKey",cooldown);evidence.put("cooldownBefore",cooldownBefore);evidence.put("cooldownAfter",cooldown.isEmpty()?0:l.balance(cooldown));evidence.put("counterAfter",counter.isEmpty()?0:l.balance(counter));
   TradeJournal.begin(dir,GSON.toJson(evidence));
   try {
    restore(p,after);
