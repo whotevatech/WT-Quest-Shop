@@ -82,7 +82,7 @@ public final class ShopScreen extends Screen {
   visible=all.subList(Math.min(all.size(),page*perPage),Math.min(all.size(),(page+1)*perPage));
   for(int i=0;i<visible.size();i++){
    ShopCommands.Offer o=visible.get(i);int x=gridX+i%columns*tileW,y=gridY+i/columns*tileH;
-   Button b=button(x+3,y+41,tileW-8,19,editing?"Edit":blocked(o)?"Locked":buying?"Buy":"Sell",()->{if(editing)minecraft.setScreen(new EditorScreen(this,o));else action("wtshop "+(buying?"buy ":"sell ")+o.id());});
+   Button b=button(x+3,y+41,tileW-8,19,editing?"Edit":blocked(o)?(restriction(o).startsWith("Locked:")?"Locked":"Sold out"):buying?"Buy":"Sell",()->{if(editing)minecraft.setScreen(new EditorScreen(this,o));else action("wtshop "+(buying?"buy ":"sell ")+o.id());});
    b.active=editing||(!blocked(o)&&(!buying||view.balances().getOrDefault(o.currency(),0L)>=o.buy()));tradeButtons.add(b);
   }
   Button prev=button(gridX,top+h-25,24,18,"<",()->{page--;refreshOffers();});prev.active=page>0;tradeButtons.add(prev);
@@ -105,7 +105,7 @@ public final class ShopScreen extends Screen {
    g.drawString(font,font.plainSubstrByWidth(item.isEmpty()?o.item():item.getHoverName().getString(),tileW-27),x+24,y+7,LIGHT,false);
    g.drawString(font,font.plainSubstrByWidth((buying?o.buy():o.sell())+" "+currencyName(o.currency()),tileW-29),x+23,y+26,currencyColor(o.currency()),false);
    g.renderItem(currencyIcon(o.currency()),x+4,y+22);
-   if(blocked(o))g.drawString(font,font.plainSubstrByWidth(restriction(o),tileW-10),x+5,y+34,0xFFFF9999,false);
+   if(blocked(o))g.drawString(font,restriction(o).startsWith("Locked:")?"Quest locked":"Limit reached",x+5,y+34,0xFFFF9999,false);
    if(mouseX>=x+4&&mouseX<x+tileW-2&&mouseY>=y+4&&mouseY<y+21)hovered=item;
   }
   if(visible.isEmpty())g.drawString(font,"No matching offers",gridX+5,gridY+10,MUTED,false);
