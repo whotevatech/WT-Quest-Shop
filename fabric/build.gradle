@@ -1,4 +1,4 @@
-plugins { id 'fabric-loom' version '1.10.5' }
+plugins { id 'dev.architectury.loom' version '1.17.495' }
 base { archivesName = 'wtquestshop-fabric-1.21.1' }
 dependencies {
  minecraft 'com.mojang:minecraft:1.21.1'
