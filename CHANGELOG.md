@@ -1,3 +1,14 @@
+# Phase 3 development preview
+- Add customizable category tabs, shop title/icon and category names, icons and colours.
+- Add selectable player/team/global limit scopes and per-scope purchase cooldowns.
+- Add atomic multi-currency purchase debits and fixed-rate exchanges with profitable-cycle rejection.
+- Add operator-only restricted command purchase rewards; never automatically replay interrupted rewards.
+- Add advanced product administration, theme/rate settings, search/sort/availability controls and complete cost tooltips.
+- Add per-player persistent purchase, sale and exchange history while retaining legacy logs.
+- Extend schema-one templates with optional settings, preserving Phase 1/2 configurations and ledger keys.
+- Add economy unit tests and four-way server configuration smoke checks.
+- Known limitations: manual gameplay and interruption validation required, one scope per offer, restricted reward grammar and no automatic cross-mod recovery.
+
 # Phase 2 development preview
 - Show configured currency icons, friendly names and colours across shop balances, selection dialogs and native FTB reward/task default presentation.
 - Add colour presets and preview swatches; synchronize currency definitions to clients.
