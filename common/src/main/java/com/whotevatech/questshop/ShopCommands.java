@@ -96,27 +96,24 @@ public final class ShopCommands {
   save(dir.resolve("balances.json"),l);say(s,"Balance updated");return 1;
  }
  private static int editOffer(CommandSourceStack s,String data)throws Exception{
-  s.getPlayerOrException();
   if(data.length()>2048)return fail(s,"Offer too large");Path dir=folder(s);
   Offer o=GSON.fromJson(data,Offer.class);EconomyConfig.validate(o);
   if(EconomyConfig.currencies(dir).stream().noneMatch(c->c.id().equals(o.currency())))return fail(s,"Create the currency first");
   List<Offer> all=new ArrayList<>(List.of(offers(dir)));all.removeIf(a->a.id().equals(o.id()));all.add(o);
   if(all.size()>256)return fail(s,"Offer limit reached");
-  EconomyConfig.write(dir.resolve("shop.json"),all);say(s,"Offer saved");snapshot(s,true,"Offer saved");return 1;
+  EconomyConfig.write(dir.resolve("shop.json"),all);say(s,"Offer saved");if(s.getEntity() instanceof ServerPlayer)snapshot(s,true,"Offer saved");return 1;
  }
  private static int deleteOffer(CommandSourceStack s,String id)throws Exception{
-  s.getPlayerOrException();
   Path dir=folder(s);List<Offer> all=new ArrayList<>(List.of(offers(dir)));
   if(!all.removeIf(a->a.id().equals(id)))return fail(s,"Unknown offer");
-  EconomyConfig.write(dir.resolve("shop.json"),all);say(s,"Offer deleted");snapshot(s,true,"Offer deleted");return 1;
+  EconomyConfig.write(dir.resolve("shop.json"),all);say(s,"Offer deleted");if(s.getEntity() instanceof ServerPlayer)snapshot(s,true,"Offer deleted");return 1;
  }
  private static int editCurrency(CommandSourceStack s,String data)throws Exception{
-  s.getPlayerOrException();
   if(data.length()>1024)return fail(s,"Currency too large");Path dir=folder(s);
   EconomyConfig.Currency c=GSON.fromJson(data,EconomyConfig.Currency.class);EconomyConfig.validate(c);
   var all=EconomyConfig.currencies(dir);all.removeIf(a->a.id().equals(c.id()));all.add(c);
   if(all.size()>64)return fail(s,"Currency limit reached");
-  EconomyConfig.write(dir.resolve("currencies.json"),all);say(s,"Currency saved");snapshot(s,true,"Currency saved");return 1;
+  EconomyConfig.write(dir.resolve("currencies.json"),all);say(s,"Currency saved");if(s.getEntity() instanceof ServerPlayer)snapshot(s,true,"Currency saved");return 1;
  }
  private static int transact(CommandSourceStack s,String id,boolean buy){
   int result=run(s,()->trade(s,id,buy));
