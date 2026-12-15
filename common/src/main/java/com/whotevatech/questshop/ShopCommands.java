@@ -23,7 +23,7 @@ public final class ShopCommands {
  private static Path folder(CommandSourceStack s) throws Exception { Path p=s.getServer().getWorldPath(LevelResource.ROOT).resolve("wtquestshop"); Files.createDirectories(p); ShopTemplate.seed(p); return p; }
  private static Ledger load(Path p) throws Exception { Ledger l=new Ledger(); if(Files.exists(p)){ JsonObject o=JsonParser.parseString(Files.readString(p)).getAsJsonObject(); for(var e:o.entrySet()) l.restore(e.getKey(),e.getValue().getAsLong()); } return l; }
  private static void save(Path p,Ledger l) throws Exception { Path tmp=Files.createTempFile(p.getParent(),"ledger",".tmp"); try { Files.writeString(tmp,GSON.toJson(l.snapshot())); Files.move(tmp,p,StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE); } finally { Files.deleteIfExists(tmp); } }
- private static Offer[] offers(Path dir) throws Exception { Path p=dir.resolve("shop.json"); if(!Files.exists(p)) Files.writeString(p,GSON.toJson(DEFAULT)); Offer[] a=GSON.fromJson(Files.readString(p),Offer[].class); if(a==null || a.length>256) throw new IllegalArgumentException("Shop must contain at most 256 offers"); Set<String> ids=new HashSet<>(); for(Offer o:a) { if(o==null || o.item==null || o.item.length()>256 || o.category==null || o.category.length()>64 || !valid(o.id)||!valid(o.currency)||!ids.add(o.id)||o.count<1||o.count>64||o.buy<0||o.sell<0||o.buy>Ledger.MAX||o.sell>Ledger.MAX) throw new IllegalArgumentException("Invalid offer configuration"); } return a; }
+ private static Offer[] offers(Path dir) throws Exception { Path p=dir.resolve("shop.json"); if(!Files.exists(p)) EconomyConfig.write(p,DEFAULT); Offer[] a=GSON.fromJson(Files.readString(p),Offer[].class); if(a==null || a.length>256) throw new IllegalArgumentException("Shop must contain at most 256 offers"); Set<String> ids=new HashSet<>(); for(Offer o:a) { EconomyConfig.validate(o); if(o==null || o.item==null || o.item.length()>256 || o.category==null || o.category.length()>64 || !valid(o.id)||!valid(o.currency)||!ids.add(o.id)||o.count<1||o.count>64||o.buy<0||o.sell<0||o.buy>Ledger.MAX||o.sell>Ledger.MAX) throw new IllegalArgumentException("Invalid offer configuration"); } return a; }
  private static boolean valid(String s){return s!=null && s.matches("[a-z0-9_]{1,48}");}
  private static String key(ServerPlayer p,String c){if(!valid(c)) throw new IllegalArgumentException("Invalid currency"); return p.getUUID()+":"+c;}
  @FunctionalInterface private interface Work { int run() throws Exception; }
@@ -87,7 +87,8 @@ public final class ShopCommands {
  }
  private static void initialize(Path dir,Ledger l,ServerPlayer p,String currency)throws Exception{
   String k=key(p,currency);
-  if(!l.snapshot().containsKey(k)){l.restore(k,EconomyConfig.currency(dir,currency).startingBalance());save(dir.resolve("balances.json"),l);}
+  var definition=EconomyConfig.currencies(dir).stream().filter(c->c.id().equals(currency)).findFirst().orElseThrow(()->new IllegalArgumentException("Unknown currency: "+currency));
+  if(!l.snapshot().containsKey(k)){l.restore(k,definition.startingBalance());save(dir.resolve("balances.json"),l);}
  }
  private static int adjust(CommandSourceStack s,ServerPlayer p,String cur,long delta)throws Exception{
   Path dir=folder(s);Ledger l=load(dir.resolve("balances.json"));initialize(dir,l,p,cur);
@@ -95,6 +96,7 @@ public final class ShopCommands {
   save(dir.resolve("balances.json"),l);say(s,"Balance updated");return 1;
  }
  private static int editOffer(CommandSourceStack s,String data)throws Exception{
+  s.getPlayerOrException();
   if(data.length()>2048)return fail(s,"Offer too large");Path dir=folder(s);
   Offer o=GSON.fromJson(data,Offer.class);EconomyConfig.validate(o);
   if(EconomyConfig.currencies(dir).stream().noneMatch(c->c.id().equals(o.currency())))return fail(s,"Create the currency first");
@@ -103,11 +105,13 @@ public final class ShopCommands {
   EconomyConfig.write(dir.resolve("shop.json"),all);say(s,"Offer saved");snapshot(s,true,"Offer saved");return 1;
  }
  private static int deleteOffer(CommandSourceStack s,String id)throws Exception{
+  s.getPlayerOrException();
   Path dir=folder(s);List<Offer> all=new ArrayList<>(List.of(offers(dir)));
   if(!all.removeIf(a->a.id().equals(id)))return fail(s,"Unknown offer");
   EconomyConfig.write(dir.resolve("shop.json"),all);say(s,"Offer deleted");snapshot(s,true,"Offer deleted");return 1;
  }
  private static int editCurrency(CommandSourceStack s,String data)throws Exception{
+  s.getPlayerOrException();
   if(data.length()>1024)return fail(s,"Currency too large");Path dir=folder(s);
   EconomyConfig.Currency c=GSON.fromJson(data,EconomyConfig.Currency.class);EconomyConfig.validate(c);
   var all=EconomyConfig.currencies(dir);all.removeIf(a->a.id().equals(c.id()));all.add(c);
