@@ -22,7 +22,7 @@ public final class ShopCommands {
  private static final Offer[] DEFAULT = {new Offer("iron","minecraft:iron_ingot",16,"coins",50,20,"Resources"),new Offer("diamond","minecraft:diamond",4,"coins",250,100,"Resources"),new Offer("oak","minecraft:oak_log",16,"coins",20,8,"Blocks")};
  private static Path folder(CommandSourceStack s) throws Exception { Path p=s.getServer().getWorldPath(LevelResource.ROOT).resolve("wtquestshop"); Files.createDirectories(p); ShopTemplate.seed(p); return p; }
  private static Ledger load(Path p) throws Exception { Ledger l=new Ledger(); if(Files.exists(p)){ JsonObject o=JsonParser.parseString(Files.readString(p)).getAsJsonObject(); for(var e:o.entrySet()) l.restore(e.getKey(),e.getValue().getAsLong()); } return l; }
- private static void save(Path p,Ledger l) throws Exception { Path tmp=Files.createTempFile(p.getParent(),"ledger",".tmp"); try { Files.writeString(tmp,GSON.toJson(l.snapshot())); Files.move(tmp,p,StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE); } finally { Files.deleteIfExists(tmp); } }
+ private static void save(Path p,Ledger l) throws Exception { Path tmp=Files.createTempFile(p.getParent(),"ledger",".tmp"); try { Files.writeString(tmp,GSON.toJson(l.snapshot())); try(var channel=java.nio.channels.FileChannel.open(tmp,StandardOpenOption.WRITE)){channel.force(true);} Files.move(tmp,p,StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE); } finally { Files.deleteIfExists(tmp); } }
  private static Offer[] offers(Path dir) throws Exception { Path p=dir.resolve("shop.json"); if(!Files.exists(p)) EconomyConfig.write(p,DEFAULT); Offer[] a=GSON.fromJson(Files.readString(p),Offer[].class); if(a==null || a.length>256) throw new IllegalArgumentException("Shop must contain at most 256 offers"); Set<String> ids=new HashSet<>(); for(Offer o:a) { EconomyConfig.validate(o); if(o==null || o.item==null || o.item.length()>256 || o.category==null || o.category.length()>64 || !valid(o.id)||!valid(o.currency)||!ids.add(o.id)||o.count<1||o.count>64||o.buy<0||o.sell<0||o.buy>Ledger.MAX||o.sell>Ledger.MAX) throw new IllegalArgumentException("Invalid offer configuration"); } return a; }
  private static boolean valid(String s){return s!=null && s.matches("[a-z0-9_]{1,48}");}
  private static String key(ServerPlayer p,String c){if(!valid(c)) throw new IllegalArgumentException("Invalid currency"); return p.getUUID()+":"+c;}
@@ -99,7 +99,7 @@ public final class ShopCommands {
  }
  /** Trusted server-side integration entry point; never exposed as a client packet. */
  public static boolean grantQuestReward(ServerPlayer player,String currency,long amount){
-  if(amount<1||amount>Ledger.MAX||!valid(currency))return false;
+  if(!player.server.isSameThread()||amount<1||amount>Ledger.MAX||!valid(currency))return false;
   var source=player.createCommandSourceStack();
   return run(source,()->adjust(source,player,currency,amount))==1;
  }
@@ -224,7 +224,7 @@ public final class ShopCommands {
  private static int history(CommandSourceStack s,UUID player,int count)throws Exception{
   Path dir=folder(s);say(s,"Recent WT Quest Shop transactions");
   for(String line:TransactionHistory.recent(dir,player,count)){
-   try{JsonObject entry=JsonParser.parseString(line).getAsJsonObject();say(s,entry.get("timestamp").getAsString()+" "+entry.get("direction").getAsString()+" "+entry.get("offer").getAsString()+" "+entry.get("costs"));}catch(RuntimeException e){say(s,"Unreadable history entry (see server log file)");}
+   try{JsonObject entry=JsonParser.parseString(line).getAsJsonObject();say(s,entry.get("timestamp").getAsString()+" "+entry.get("direction").getAsString()+" "+entry.get("offer").getAsString()+" "+entry.get("costs")+(entry.has("credit")?" -> "+entry.get("credit"):""));}catch(RuntimeException e){say(s,"Unreadable history entry (see server log file)");}
   }return 1;
  }
  private static int exchange(CommandSourceStack s,String id)throws Exception{
