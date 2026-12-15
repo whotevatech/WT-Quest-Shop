@@ -84,7 +84,8 @@ public final class ShopCommands {
  }
  private static String restriction(Ledger l,ServerPlayer p,Offer o,java.time.Instant now){
   String player=p.getUUID().toString();
-  if(Progression.locked(l,player,o.unlock()))return "Locked: "+o.unlock();
+  if(o.unlock()!=null&&o.unlock().startsWith("quest:")){if(!QuestRequirements.unlocked(p,o.unlock()))return "Locked: complete FTB quest "+o.unlock().substring(6);}
+  else if(Progression.locked(l,player,o.unlock()))return "Locked: "+o.unlock();
   if(Progression.limited(l,player,o.id(),o.mode(),o.limitCount(),now))return "Purchase limit reached";
   return "";
  }
@@ -99,6 +100,21 @@ public final class ShopCommands {
   var source=player.createCommandSourceStack();
   return run(source,()->adjust(source,player,currency,amount))==1;
  }
+ public static boolean questBalance(ServerPlayer p,String cur,long amount){
+  if(!p.server.isSameThread())return false;
+  try{Path dir=folder(p.createCommandSourceStack());TradeJournal.requireClear(dir);Ledger l=load(dir.resolve("balances.json"));initialize(dir,l,p,cur);return QuestEconomy.enough(l,key(p,cur),amount);}
+  catch(Exception e){return false;}
+ }
+ public static boolean submitQuestCurrency(ServerPlayer p,String cur,long amount,UUID team,long task){
+  if(!p.server.isSameThread())return false;
+  var source=p.createCommandSourceStack();
+  return run(source,()->{
+   Path dir=folder(source);TradeJournal.requireClear(dir);Path path=dir.resolve("balances.json");Ledger l=load(path);initialize(dir,l,p,cur);
+   if(!QuestEconomy.submit(l,key(p,cur),QuestEconomy.receipt(team,task),amount))return fail(source,"Insufficient currency or submission already recorded");
+   save(path,l);return 1;
+  })==1;
+ }
+ public static EconomyConfig.Currency questCurrency(ServerPlayer p,String cur)throws Exception{return EconomyConfig.currency(folder(p.createCommandSourceStack()),cur);}
  private static int adjust(CommandSourceStack s,ServerPlayer p,String cur,long delta)throws Exception{
   Path dir=folder(s);TradeJournal.requireClear(dir);Ledger l=load(dir.resolve("balances.json"));initialize(dir,l,p,cur);
   if(!l.change(key(p,cur),delta))return fail(s,"Insufficient funds or balance limit");
@@ -151,7 +167,7 @@ public final class ShopCommands {
  private static int trade(CommandSourceStack s,String id,boolean buy) throws Exception {
   ServerPlayer p=s.getPlayerOrException();Path dir=folder(s);TradeJournal.requireClear(dir);Offer o=Arrays.stream(offers(dir)).filter(a->a.id.equals(id)).findFirst().orElseThrow(()->new IllegalArgumentException("Unknown offer"));
   long price=buy?o.buy:o.sell;if(price<=0)return fail(s,"Trade disabled");ResourceLocation rid=ResourceLocation.tryParse(o.item);if(rid==null||!BuiltInRegistries.ITEM.containsKey(rid))return fail(s,"Unknown item");Item item=BuiltInRegistries.ITEM.get(rid);if(item==Items.AIR)return fail(s,"Invalid item");
-  var inv=p.getInventory();Path path=dir.resolve("balances.json");Ledger l=load(path);String k=key(p,o.currency);initialize(dir,l,p,o.currency);java.time.Instant now=java.time.Instant.now();String reason=restriction(l,p,o,now);if(Progression.locked(l,p.getUUID().toString(),o.unlock())||(buy&&!reason.isEmpty()))return fail(s,reason);long balanceBefore=l.balance(k);if(!l.change(k,buy?-price:price))return fail(s,"Insufficient funds or balance limit");
+  var inv=p.getInventory();Path path=dir.resolve("balances.json");Ledger l=load(path);String k=key(p,o.currency);initialize(dir,l,p,o.currency);java.time.Instant now=java.time.Instant.now();String reason=restriction(l,p,o,now);if(reason.startsWith("Locked:")||(buy&&!reason.isEmpty()))return fail(s,reason);long balanceBefore=l.balance(k);if(!l.change(k,buy?-price:price))return fail(s,"Insufficient funds or balance limit");
   List<ItemStack> after=new ArrayList<>();for(int i=0;i<36;i++)after.add(inv.getItem(i).copy());
   int remaining=o.count;ItemStack sample=new ItemStack(item);
   int itemsBefore=after.stream().filter(stack->ItemStack.isSameItemSameComponents(stack,sample)).mapToInt(ItemStack::getCount).sum();
