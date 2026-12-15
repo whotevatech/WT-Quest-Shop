@@ -46,6 +46,9 @@ public final class EditorScreen extends Screen {
   button(x+160,bottom,75,"Pick item",()->minecraft.setScreen(new ItemPickerScreen(this,currency?2:1)));
  }
  void picked(int index,String id){values[index]=id;if(!currency&&index==1&&original==null)values[0]=parent.uniqueOfferId(id);minecraft.setScreen(this);}
+ boolean currencyChoice(int index){return !currency&&index==3;}
+ net.minecraft.world.item.ItemStack choiceIcon(String id){return parent.currencyIcon(id);}
+ int choiceColor(String id){return parent.currencyColor(id);}
  String caption(int index,String value){return !currency&&index==3?parent.currencyName(value)+" ("+value+")":value;}
  void choose(int index,String value){values[index]=value;minecraft.setScreen(this);}
  private void save(){try{
