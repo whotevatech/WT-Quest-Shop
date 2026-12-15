@@ -20,7 +20,7 @@ public final class ShopCommands {
  public String mode(){return limitMode==null?"unlimited":limitMode;}
  }
  private static final Offer[] DEFAULT = {new Offer("iron","minecraft:iron_ingot",16,"coins",50,20,"Resources"),new Offer("diamond","minecraft:diamond",4,"coins",250,100,"Resources"),new Offer("oak","minecraft:oak_log",16,"coins",20,8,"Blocks")};
- private static Path folder(CommandSourceStack s) throws Exception { Path p=s.getServer().getWorldPath(LevelResource.ROOT).resolve("wtquestshop"); Files.createDirectories(p); return p; }
+ private static Path folder(CommandSourceStack s) throws Exception { Path p=s.getServer().getWorldPath(LevelResource.ROOT).resolve("wtquestshop"); Files.createDirectories(p); ShopTemplate.seed(p); return p; }
  private static Ledger load(Path p) throws Exception { Ledger l=new Ledger(); if(Files.exists(p)){ JsonObject o=JsonParser.parseString(Files.readString(p)).getAsJsonObject(); for(var e:o.entrySet()) l.restore(e.getKey(),e.getValue().getAsLong()); } return l; }
  private static void save(Path p,Ledger l) throws Exception { Path tmp=Files.createTempFile(p.getParent(),"ledger",".tmp"); try { Files.writeString(tmp,GSON.toJson(l.snapshot())); Files.move(tmp,p,StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE); } finally { Files.deleteIfExists(tmp); } }
  private static Offer[] offers(Path dir) throws Exception { Path p=dir.resolve("shop.json"); if(!Files.exists(p)) Files.writeString(p,GSON.toJson(DEFAULT)); Offer[] a=GSON.fromJson(Files.readString(p),Offer[].class); if(a==null || a.length>256) throw new IllegalArgumentException("Shop must contain at most 256 offers"); Set<String> ids=new HashSet<>(); for(Offer o:a) { if(o==null || o.item==null || o.item.length()>256 || o.category==null || o.category.length()>64 || !valid(o.id)||!valid(o.currency)||!ids.add(o.id)||o.count<1||o.count>64||o.buy<0||o.sell<0||o.buy>Ledger.MAX||o.sell>Ledger.MAX) throw new IllegalArgumentException("Invalid offer configuration"); } return a; }
@@ -50,6 +50,10 @@ public final class ShopCommands {
   admin.then(literal("offer").then(argument("data",StringArgumentType.greedyString()).executes(c->run(c.getSource(),()->editOffer(c.getSource(),StringArgumentType.getString(c,"data"))))));
   admin.then(literal("delete").then(argument("id",StringArgumentType.word()).executes(c->run(c.getSource(),()->deleteOffer(c.getSource(),StringArgumentType.getString(c,"id"))))));
   admin.then(literal("currency").then(argument("data",StringArgumentType.greedyString()).executes(c->run(c.getSource(),()->editCurrency(c.getSource(),StringArgumentType.getString(c,"data"))))));
+  admin.then(literal("export").executes(c->run(c.getSource(),()->{
+   var s=c.getSource();Path dir=folder(s);ShopTemplate.export(List.of(offers(dir)),EconomyConfig.currencies(dir));say(s,"Exported config/wtquestshop/template.json (no player data)");return 1;
+  })));
+  admin.then(literal("validate_template").executes(c->run(c.getSource(),()->{ShopTemplate t=ShopTemplate.read();say(c.getSource(),"Valid template: "+t.offers().size()+" offers, "+t.currencies().size()+" currencies");return 1;})));
   root.then(admin);
   root.then(literal("charge").requires(s->s.hasPermission(2)).then(argument("player",EntityArgument.player()).then(argument("currency",StringArgumentType.word()).suggests(ShopCommands::suggestCurrencies).then(argument("amount",LongArgumentType.longArg(1,Ledger.MAX)).executes(c->run(c.getSource(),()->adjust(c.getSource(),EntityArgument.getPlayer(c,"player"),StringArgumentType.getString(c,"currency"),-LongArgumentType.getLong(c,"amount"))))))));
   var unlock=literal("unlock").requires(s->s.hasPermission(2));
