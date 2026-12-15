@@ -36,12 +36,12 @@ public final class ShopCommands {
   root.then(literal("refresh").executes(c->run(c.getSource(),()->open(c.getSource(),false))));
   root.then(literal("balance").executes(c->run(c.getSource(),()->allBalances(c.getSource()))).then(argument("currency",StringArgumentType.word()).suggests(ShopCommands::suggestCurrencies).executes(c->run(c.getSource(),()->{
    var s=c.getSource(); var p=s.getPlayerOrException(); String cur=StringArgumentType.getString(c,"currency");
-   Path dir=folder(s);Ledger l=load(dir.resolve("balances.json"));initialize(dir,l,p,cur);say(s,EconomyConfig.currency(dir,cur).name()+": "+l.balance(key(p,cur))); return 1;
+   Path dir=folder(s);TradeJournal.requireClear(dir);Ledger l=load(dir.resolve("balances.json"));initialize(dir,l,p,cur);say(s,EconomyConfig.currency(dir,cur).name()+": "+l.balance(key(p,cur))); return 1;
   }))));
   root.then(literal("buy").then(argument("offer",StringArgumentType.word()).suggests(ShopCommands::suggestOffers).executes(c->transact(c.getSource(),StringArgumentType.getString(c,"offer"),true))));
   root.then(literal("sell").then(argument("offer",StringArgumentType.word()).suggests(ShopCommands::suggestOffers).executes(c->transact(c.getSource(),StringArgumentType.getString(c,"offer"),false))));
   root.then(literal("grant").requires(s->s.hasPermission(2)).then(argument("player",EntityArgument.player()).then(argument("currency",StringArgumentType.word()).suggests(ShopCommands::suggestCurrencies).then(argument("amount",LongArgumentType.longArg(1,Ledger.MAX)).executes(c->run(c.getSource(),()->{
-   var s=c.getSource(); Path path=folder(s).resolve("balances.json"); Ledger l=load(path);
+   var s=c.getSource(); Path path=folder(s).resolve("balances.json"); TradeJournal.requireClear(path.getParent()); Ledger l=load(path);
    initialize(folder(s),l,EntityArgument.getPlayer(c,"player"),StringArgumentType.getString(c,"currency"));
    if(!l.change(key(EntityArgument.getPlayer(c,"player"),StringArgumentType.getString(c,"currency")),LongArgumentType.getLong(c,"amount")))return fail(s,"Balance limit exceeded");
    save(path,l);say(s,"Currency granted");return 1;
@@ -54,6 +54,9 @@ public final class ShopCommands {
    var s=c.getSource();Path dir=folder(s);ShopTemplate.export(List.of(offers(dir)),EconomyConfig.currencies(dir));say(s,"Exported config/wtquestshop/template.json (no player data)");return 1;
   })));
   admin.then(literal("validate_template").executes(c->run(c.getSource(),()->{ShopTemplate t=ShopTemplate.read();say(c.getSource(),"Valid template: "+t.offers().size()+" offers, "+t.currencies().size()+" currencies");return 1;})));
+  admin.then(literal("recovery_status").executes(c->run(c.getSource(),()->{
+   Path dir=folder(c.getSource());say(c.getSource(),TradeJournal.pending(dir)?"Economy paused: inspect world/wtquestshop/pending-trade.json before restarting trades":"No pending trade");return 1;
+  })));
   root.then(admin);
   root.then(literal("charge").requires(s->s.hasPermission(2)).then(argument("player",EntityArgument.player()).then(argument("currency",StringArgumentType.word()).suggests(ShopCommands::suggestCurrencies).then(argument("amount",LongArgumentType.longArg(1,Ledger.MAX)).executes(c->run(c.getSource(),()->adjust(c.getSource(),EntityArgument.getPlayer(c,"player"),StringArgumentType.getString(c,"currency"),-LongArgumentType.getLong(c,"amount"))))))));
   var unlock=literal("unlock").requires(s->s.hasPermission(2));
@@ -76,7 +79,7 @@ public final class ShopCommands {
   for(String id:ids){initialize(dir,l,p,id);say(s,EconomyConfig.currency(dir,id).name()+": "+l.balance(key(p,id))+" ("+id+")");}return 1;
  }
  private static int setUnlock(CommandSourceStack s,ServerPlayer p,String unlock,boolean enabled)throws Exception{
-  if(!valid(unlock))return fail(s,"Invalid unlock ID");Path path=folder(s).resolve("balances.json");Ledger l=load(path);
+  if(!valid(unlock))return fail(s,"Invalid unlock ID");Path path=folder(s).resolve("balances.json");TradeJournal.requireClear(path.getParent());Ledger l=load(path);
   l.restore(Progression.unlockKey(p.getUUID().toString(),unlock),enabled?1:0);save(path,l);say(s,enabled?"Shop access unlocked":"Shop access revoked");return 1;
  }
  private static String restriction(Ledger l,ServerPlayer p,Offer o,java.time.Instant now){
@@ -88,7 +91,7 @@ public final class ShopCommands {
  private static void initialize(Path dir,Ledger l,ServerPlayer p,String currency)throws Exception{
   String k=key(p,currency);
   var definition=EconomyConfig.currencies(dir).stream().filter(c->c.id().equals(currency)).findFirst().orElseThrow(()->new IllegalArgumentException("Unknown currency: "+currency));
-  if(!l.snapshot().containsKey(k)){l.restore(k,definition.startingBalance());save(dir.resolve("balances.json"),l);}
+  if(!l.snapshot().containsKey(k)){TradeJournal.requireClear(dir);l.restore(k,definition.startingBalance());save(dir.resolve("balances.json"),l);}
  }
  private static int adjust(CommandSourceStack s,ServerPlayer p,String cur,long delta)throws Exception{
   Path dir=folder(s);Ledger l=load(dir.resolve("balances.json"));initialize(dir,l,p,cur);
@@ -140,17 +143,31 @@ public final class ShopCommands {
   for(Offer o:offers(folder(s))){ MutableComponent line=Component.literal(o.category+" | "+o.count+" x "+o.item+" "); if(o.buy>0)line.append(Component.literal("[Buy "+o.buy+" "+o.currency+"] ").withStyle(st->st.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND,"/wtshop buy "+o.id)))); if(o.sell>0)line.append(Component.literal("[Sell "+o.sell+" "+o.currency+"]").withStyle(st->st.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND,"/wtshop sell "+o.id)))); s.sendSuccess(()->line,false); } return 1;
  }
  private static int trade(CommandSourceStack s,String id,boolean buy) throws Exception {
-  ServerPlayer p=s.getPlayerOrException();Path dir=folder(s);Offer o=Arrays.stream(offers(dir)).filter(a->a.id.equals(id)).findFirst().orElseThrow(()->new IllegalArgumentException("Unknown offer"));
+  ServerPlayer p=s.getPlayerOrException();Path dir=folder(s);TradeJournal.requireClear(dir);Offer o=Arrays.stream(offers(dir)).filter(a->a.id.equals(id)).findFirst().orElseThrow(()->new IllegalArgumentException("Unknown offer"));
   long price=buy?o.buy:o.sell;if(price<=0)return fail(s,"Trade disabled");ResourceLocation rid=ResourceLocation.tryParse(o.item);if(rid==null||!BuiltInRegistries.ITEM.containsKey(rid))return fail(s,"Unknown item");Item item=BuiltInRegistries.ITEM.get(rid);if(item==Items.AIR)return fail(s,"Invalid item");
-  var inv=p.getInventory();Path path=dir.resolve("balances.json");Ledger l=load(path);String k=key(p,o.currency);initialize(dir,l,p,o.currency);java.time.Instant now=java.time.Instant.now();String reason=restriction(l,p,o,now);if(Progression.locked(l,p.getUUID().toString(),o.unlock())||(buy&&!reason.isEmpty()))return fail(s,reason);if(!l.change(k,buy?-price:price))return fail(s,"Insufficient funds or balance limit");
-  List<ItemStack> before=new ArrayList<>();for(int i=0;i<36;i++)before.add(inv.getItem(i).copy());
+  var inv=p.getInventory();Path path=dir.resolve("balances.json");Ledger l=load(path);String k=key(p,o.currency);initialize(dir,l,p,o.currency);java.time.Instant now=java.time.Instant.now();String reason=restriction(l,p,o,now);if(Progression.locked(l,p.getUUID().toString(),o.unlock())||(buy&&!reason.isEmpty()))return fail(s,reason);long balanceBefore=l.balance(k);if(!l.change(k,buy?-price:price))return fail(s,"Insufficient funds or balance limit");
+  List<ItemStack> after=new ArrayList<>();for(int i=0;i<36;i++)after.add(inv.getItem(i).copy());
   int remaining=o.count;ItemStack sample=new ItemStack(item);
+  int itemsBefore=after.stream().filter(stack->ItemStack.isSameItemSameComponents(stack,sample)).mapToInt(ItemStack::getCount).sum();
+  if(buy){for(int i=0;i<36&&remaining>0;i++){ItemStack stack=after.get(i);if(!stack.isEmpty()&&ItemStack.isSameItemSameComponents(stack,sample)){int n=Math.min(remaining,Math.max(0,stack.getMaxStackSize()-stack.getCount()));stack.grow(n);remaining-=n;}}for(int i=0;i<36&&remaining>0;i++)if(after.get(i).isEmpty()){int n=Math.min(remaining,sample.getMaxStackSize());after.set(i,new ItemStack(item,n));remaining-=n;}}
+  else {for(int i=0;i<36&&remaining>0;i++){ItemStack stack=after.get(i);if(ItemStack.isSameItemSameComponents(stack,sample)){int n=Math.min(remaining,stack.getCount());stack.shrink(n);remaining-=n;}}}
+  if(remaining!=0)return fail(s,buy?"Not enough inventory space":"Not enough matching items");
+  String counter=Progression.period(o.mode(),now).isEmpty()?"":Progression.purchaseKey(p.getUUID().toString(),o.id(),o.mode(),now);
+  long counterBefore=counter.isEmpty()?0:l.balance(counter);
+  if(buy&&!counter.isEmpty()&&!l.change(counter,1))return fail(s,"Purchase counter limit");
+  Map<String,Object> evidence=new LinkedHashMap<>();
+  evidence.put("schema",1);evidence.put("timestamp",now.toString());evidence.put("player",p.getUUID().toString());evidence.put("offer",o.id());evidence.put("direction",buy?"BUY":"SELL");evidence.put("item",o.item());evidence.put("quantity",o.count());evidence.put("currency",o.currency());evidence.put("balanceBefore",balanceBefore);evidence.put("balanceAfter",l.balance(k));evidence.put("matchingItemsBefore",itemsBefore);evidence.put("matchingItemsAfter",itemsBefore+(buy?o.count():-o.count()));evidence.put("counterKey",counter);evidence.put("counterBefore",counterBefore);evidence.put("counterAfter",counter.isEmpty()?0:l.balance(counter));
+  TradeJournal.begin(dir,GSON.toJson(evidence));
   try {
-   if(buy){for(int i=0;i<36&&remaining>0;i++){ItemStack stack=inv.getItem(i);if(!stack.isEmpty()&&ItemStack.isSameItemSameComponents(stack,sample)){int n=Math.min(remaining,Math.max(0,stack.getMaxStackSize()-stack.getCount()));stack.grow(n);remaining-=n;}}for(int i=0;i<36&&remaining>0;i++)if(inv.getItem(i).isEmpty()){int n=Math.min(remaining,sample.getMaxStackSize());inv.setItem(i,new ItemStack(item,n));remaining-=n;}}
-   else {for(int i=0;i<36&&remaining>0;i++){ItemStack stack=inv.getItem(i);if(ItemStack.isSameItemSameComponents(stack,sample)){int n=Math.min(remaining,stack.getCount());stack.shrink(n);remaining-=n;}}}
-   if(remaining!=0){restore(p,before);return fail(s,buy?"Not enough inventory space":"Not enough matching items");}if(buy&&!Progression.period(o.mode(),now).isEmpty()){if(!l.change(Progression.purchaseKey(p.getUUID().toString(),o.id(),o.mode(),now),1)){restore(p,before);return fail(s,"Purchase counter limit");}}save(path,l);
-  }catch(Exception e){restore(p,before);throw e;}
-  inv.setChanged();p.containerMenu.broadcastChanges();
+   restore(p,after);
+   save(path,l);
+   // Checkpoint Minecraft player/world data before clearing the unresolved marker.
+   if(!s.getServer().saveEverything(true,true,true))throw new IllegalStateException("Minecraft save did not complete");
+   TradeJournal.finish(dir);
+  }catch(Exception e){
+   System.err.println("WT Quest Shop: unresolved trade for "+p.getUUID()+": "+e);
+   throw new IllegalStateException("Trade outcome uncertain; economy paused for administrator review",e);
+  }
   try{Files.writeString(dir.resolve("transactions.log"),now+" "+p.getUUID()+" "+(buy?"BUY":"SELL")+" "+o.id()+" "+o.count()+" "+price+" "+o.currency()+"\n",StandardOpenOption.CREATE,StandardOpenOption.APPEND);}catch(Exception e){System.err.println("WT Quest Shop: audit log write failed: "+e.getMessage());}
   say(s,(buy?"Purchased ":"Sold ")+o.count+" x "+o.item+" | Balance: "+l.balance(k)+" "+o.currency);return 1;
  }
