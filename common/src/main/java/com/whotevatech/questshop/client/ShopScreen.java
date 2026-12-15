@@ -111,6 +111,7 @@ public final class ShopScreen extends Screen {
   super.render(g,mouseX,mouseY,delta);
   if(!hovered.isEmpty())g.renderTooltip(font,hovered,mouseX,mouseY);
  }
+ @Override public void renderBackground(GuiGraphics g,int mx,int my,float dt){}
  @Override public boolean isPauseScreen(){return false;}
  @Override public void onClose(){if(minecraft!=null)minecraft.setScreen(previous);}
 }
