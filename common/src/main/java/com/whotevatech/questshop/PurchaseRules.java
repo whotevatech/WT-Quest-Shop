@@ -35,6 +35,22 @@ public final class PurchaseRules {
   for(var e:rule.costs().entrySet()){long combined=Math.addExact(out.getOrDefault(e.getKey(),0L),e.getValue());if(combined>Ledger.MAX)throw new IllegalArgumentException("Combined price exceeds balance limit");out.put(e.getKey(),combined);}
   return out;
  }
+ public record Edge(String from,String to,long debit,long credit){}
+ private record Ratio(java.math.BigInteger n,java.math.BigInteger d){
+  Ratio multiply(Edge e){return new Ratio(n.multiply(java.math.BigInteger.valueOf(e.credit())),d.multiply(java.math.BigInteger.valueOf(e.debit())));}
+  boolean greater(Ratio other){return n.multiply(other.d()).compareTo(other.n().multiply(d))>0;}
+ }
+ /** Exact multiplicative Bellman-Ford: reject configured profitable conversion cycles. */
+ public static boolean noProfitableCycle(Collection<Edge> edges){
+  Set<String> ids=new HashSet<>();for(var e:edges){if(e.from()==null||e.to()==null||e.from().equals(e.to())||e.debit()<1||e.credit()<1)return false;ids.add(e.from());ids.add(e.to());}
+  Map<String,Ratio> best=new HashMap<>();for(String id:ids)best.put(id,new Ratio(java.math.BigInteger.ONE,java.math.BigInteger.ONE));
+  for(int i=0;i<ids.size();i++){
+   Map<String,Ratio> next=new HashMap<>(best);boolean changed=false;
+   for(var e:edges){Ratio candidate=best.get(e.from()).multiply(e);if(candidate.greater(next.get(e.to()))){next.put(e.to(),candidate);changed=true;}}
+   if(!changed)return true;best=next;
+  }
+  return ids.isEmpty();
+ }
  public static boolean exchange(Ledger l,String from,String to,long debit,long credit){
   return !from.equals(to)&&debit>0&&credit>0&&l.changeAll(Map.of(from,-debit,to,credit));
  }
