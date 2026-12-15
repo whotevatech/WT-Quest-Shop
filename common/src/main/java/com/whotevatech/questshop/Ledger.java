@@ -9,6 +9,12 @@ public final class Ledger {
   if(delta < -old || delta > MAX-old) return false;
   balances.put(key,old+delta); return true;
  }
+ /** Validate every change before applying any; callers persist the resulting snapshot once. */
+ public boolean changeAll(Map<String,Long> deltas){
+  for(var e:deltas.entrySet()){long old=balance(e.getKey()),d=e.getValue();if(d < -old || d > MAX-old)return false;}
+  for(var e:deltas.entrySet())balances.put(e.getKey(),balance(e.getKey())+e.getValue());
+  return true;
+ }
  public Map<String,Long> snapshot() { return Map.copyOf(balances); }
  public void restore(String key,long value) { if(value<0 || value>MAX) throw new IllegalArgumentException("Invalid balance"); balances.put(key,value); }
 }

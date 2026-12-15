@@ -75,6 +75,33 @@ with (root / "smoke-console.log").open("w", encoding="utf-8") as log:
         updated = json.loads((root / "config/wtquestshop/template.json").read_text())
         assert currency in updated["currencies"]
         assert offer in updated["offers"]
+        # Round-trip the new admin settings using the packaged mod, on both loaders.
+        def setting(kind, data):
+            send("wtshop admin settings " + kind + " " + json.dumps(data,separators=(",",":")))
+            expect(lambda l: "Shop settings saved" in l, 30)
+        setting("theme",{"title":"Test Market","icon":"minecraft:emerald"})
+        setting("category",{"id":"Quest","name":"Quest Rewards","icon":"minecraft:diamond","color":"#55FF55"})
+        setting("scope",{"id":"quest_test","value":"team"})
+        setting("cooldown",{"id":"quest_test","value":60})
+        setting("cost",{"id":"quest_test","currency":"coins","amount":5})
+        setting("reward",{"id":"quest_test","value":"give @s minecraft:diamond 1"})
+        setting("rate",{"id":"coins_tokens","from":"coins","to":"tokens","debit":10,"credit":1})
+        send("wtshop admin settings reward " + json.dumps({"id":"quest_test","value":"op @s"}))
+        expect(lambda l: "Reward must be give" in l, 30)
+        send("wtshop admin settings rate " + json.dumps({"id":"bad_reverse","from":"tokens","to":"coins","debit":1,"credit":11}))
+        expect(lambda l: "profitable cycle" in l, 30)
+        send("wtshop admin export")
+        expect(lambda l: "Exported config/wtquestshop/template.json" in l, 30)
+        updated = json.loads((root / "config/wtquestshop/template.json").read_text())
+        settings = updated["settings"]
+        assert settings["title"] == "Test Market" and settings["icon"] == "minecraft:emerald"
+        assert settings["categories"]["Quest"]["name"] == "Quest Rewards"
+        assert settings["categories"]["Quest"]["color"] == "#55FF55"
+        assert settings["rules"]["quest_test"] == {"scope":"team","cooldown":60,"extraCosts":{"coins":5},"reward":"give @s minecraft:diamond 1"}
+        assert settings["rates"]["coins_tokens"]["credit"] == 1 and "bad_reverse" not in settings["rates"]
+        assert offer in updated["offers"] and currency in updated["currencies"]
+        send("wtshop admin validate_template")
+        expect(lambda l: "Valid template: 4 offers, 2 currencies" in l, 30)
         send("list")
         expect(lambda l: "players online" in l or ("There are" in l and "players" in l), 30)
         send("stop")
